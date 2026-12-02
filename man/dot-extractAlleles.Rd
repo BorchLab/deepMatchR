@@ -4,7 +4,7 @@
 \alias{.extractAlleles}
 \title{Extract allele names from various input types}
 \usage{
-.extractAlleles(x)
+.extractAlleles(x, arg_name = "genotype")
 }
 \description{
 Extract allele names from various input types

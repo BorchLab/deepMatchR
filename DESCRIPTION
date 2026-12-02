@@ -13,7 +13,6 @@ License: MIT + file LICENSE
 Encoding: UTF-8
 LazyData: true
 LazyDataCompression: xz
-RoxygenNote: 7.3.3
 biocViews: Software, Classification, Annotation, Sequencing
 Depends: 
 	R (>= 4.1.0)
@@ -41,6 +40,7 @@ Suggests:
 	pracma,
 	rappdirs,
 	rmarkdown,
+	roxygen2 (>= 8.0.0),
 	spelling,
 	testthat (>= 3.0.0),
 	treemapify,
@@ -50,3 +50,4 @@ VignetteBuilder: knitr
 Language: en-US
 URL: https://www.borch.dev/uploads/deepMatchR
 BugReports: https://github.com/BorchLab/deepMatchR/issues
+Config/roxygen2/version: 8.1.1

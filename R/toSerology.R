@@ -235,7 +235,36 @@ toSerology <- function(x,
     allele_2f <- field_parts[1]
   }
 
-  list(locus = locus, allele_2f = allele_2f)
+  # Split any trailing letters off the final field. IMGT uses "P" and "G" to mark
+  # P-group and G-group designations, and N/Q/L/S/A/C as expression suffixes; the
+  # two mean different things and must not be conflated. A final field that is all
+  # letters (e.g. the "AB" of an NMDP code "A*01:AB") is neither.
+  last <- field_parts[length(field_parts)]
+  m <- regmatches(last, regexec("^([0-9]+)([A-Za-z]*)$", last))[[1]]
+  tail_letters <- if (length(m) == 3L) m[3] else ""
+  group <- NA_character_
+  suffix <- NA_character_
+  if (nzchar(tail_letters)) {
+    if (toupper(tail_letters) %in% c("P", "G")) {
+      group <- toupper(tail_letters)
+    } else {
+      suffix <- tail_letters
+    }
+  }
+  digits <- field_parts
+  if (length(m) == 3L) {
+    digits[length(digits)] <- m[2]
+  }
+
+  list(
+    locus     = locus,
+    allele_2f = allele_2f,
+    fields    = field_parts,
+    n_fields  = length(field_parts),
+    digits    = digits,
+    suffix    = suffix,
+    group     = group
+  )
 }
 
 #' @noRd

@@ -617,3 +617,20 @@ if (getRversion() >= "2.15.1") {
   # whole string so that an already-bare allele name still matches
   sub("^[^[:space:]]+[[:space:]]+([^[:space:]]+).*$", "\\1", seq_names)
 }
+
+#' Null-coalescing operator
+#'
+#' @description
+#' Returns `y` when `x` is `NULL` or empty, otherwise `x`.
+#'
+#' Defined here rather than relied upon from base R: `%||%` was only added to
+#' base in R 4.4.0, while this package declares `R (>= 4.1.0)`. It was already
+#' used in `R/basilisk.R` without a definition, which would fail on R 4.1-4.3.
+#'
+#' @param x,y Values; `y` is the fallback.
+#' @return `x` or `y`.
+#' @keywords internal
+#' @noRd
+`%||%` <- function(x, y) {
+  if (is.null(x) || length(x) == 0L) y else x
+}

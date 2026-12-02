@@ -1,7 +1,7 @@
 Package: deepMatchR
 Title: Deep Learning Models for HLA Matching
 Version: 0.99.0
-Date: 2024-07-24
+Date: 2026-12-02
 Authors@R:
     person(given = "Nick", family = "Borcherding", role = c("aut", "cre"),
            email = "ncborch@gmail.com")
@@ -13,42 +13,42 @@ License: MIT + file LICENSE
 Encoding: UTF-8
 LazyData: true
 LazyDataCompression: xz
-biocViews: Software, Classification, Annotation, Sequencing
+biocViews: Software, Genetics, Classification, Annotation, StatisticalMethod,
+    GeneticVariability, DataImport, DataRepresentation
 Depends: 
 	R (>= 4.1.0)
 Imports:
-	basilisk,
 	data.table,
-	dplyr,
 	ggplot2,
 	grDevices,
 	immReferent,
 	memoise,
 	methods,
 	parallel,
-	patchwork,
 	pwalign,
-	readxl,
-	reticulate,
 	S4Vectors,
 	stats,
-	SummarizedExperiment
+	SummarizedExperiment,
+	tools,
+	utils
 Suggests:
+	basilisk,
 	BiocStyle,
 	Biostrings,
 	directlabels,
 	knitr,
-	mockery,
+	patchwork,
 	pkgdown,
-	pracma,
-	rappdirs,
+	readxl,
+	reticulate,
 	rmarkdown,
 	roxygen2 (>= 8.0.0),
 	spelling,
 	testthat (>= 3.0.0),
 	treemapify,
 	withr
-SystemRequirements: Python (via basilisk)
+SystemRequirements: Python (optional, via basilisk; only for the
+    mhcnuggets backend)
 VignetteBuilder: knitr
 Language: en-US
 URL: https://www.borch.dev/uploads/deepMatchR

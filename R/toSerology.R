@@ -413,19 +413,22 @@ toSerology <- function(x,
   )
 }
 
+#' Where the WMDA reference tables are cached
+#'
+#' @description
+#' `DEEPMATCHR_CACHE_DIR` wins when it is set. Otherwise this is
+#' [tools::R_user_dir()], the location Bioconductor expects a package to use
+#' and the only one guaranteed to be writable and to survive reinstallation --
+#' never the install directory. `tools` is base R, so this needs no package
+#' beyond what R ships with.
+#'
+#' @return A single path. The directory is not created here.
+#' @keywords internal
 #' @noRd
 .getWmdaCacheDir <- function() {
   cache_base <- Sys.getenv("DEEPMATCHR_CACHE_DIR", "")
   if (nzchar(cache_base)) {
     return(cache_base)
   }
-
-  # Default: use R user data directory
-  rappdirs_available <- requireNamespace("rappdirs", quietly = TRUE)
-  if (rappdirs_available) {
-    return(rappdirs::user_cache_dir("deepMatchR"))
-  }
-
-  # Fallback
-  file.path(tempdir(), "deepMatchR_cache")
+  tools::R_user_dir("deepMatchR", which = "cache")
 }

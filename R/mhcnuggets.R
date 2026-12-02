@@ -61,8 +61,6 @@
 #' GitHub: https://github.com/KarchinLab/mhcnuggets
 #'
 #' @export
-#' @importFrom basilisk basiliskStart basiliskRun basiliskStop
-#' @importFrom reticulate py_run_string import
 #' @importFrom utils read.csv
 predictMHCnuggets <- function(peptides,
                               allele,
@@ -84,6 +82,9 @@ predictMHCnuggets <- function(peptides,
          "Please use the 'pwm' or 'netmhcpan' backend, or run on Linux/macOS.",
          call. = FALSE)
   }
+
+  # ---- optional Python stack ----
+  .requireBasilisk("predictMHCnuggets()")
 
   # ---- fast input checks ----
   if (!is.character(peptides)) stop("`peptides` must be character.")

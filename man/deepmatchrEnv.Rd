@@ -17,15 +17,19 @@ A \code{BasiliskEnvironment} object configured for the current platform.
 Returns the appropriate Basilisk environment for MHCnuggets based on
 the current operating system. This environment is used internally by
 \code{\link{predictMHCnuggets}} for Python integration.
+
+Requires the optional \pkg{basilisk} and \pkg{reticulate} packages; see
+\code{\link{predictMHCnuggets}} for the backends that need no Python.
 }
 \examples{
+\dontshow{if (requireNamespace("basilisk", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 # Get the environment for the current platform
 env <- deepmatchrEnv()
 print(class(env))
 
 # Explicitly request Linux environment
 env_linux <- deepmatchrEnv(platform = "linux")
-
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \code{\link{predictMHCnuggets}}

@@ -1,6 +1,9 @@
 # test script for plotEplets.R - testcases are NOT comprehensive!
 
 test_that("plotEplets returns a ggplot object for treemap", {
+  # treemapify is a Suggests package and plotEplets gates on it, so this test
+  # has to gate on it too
+  skip_if_not_installed("treemapify")
   p <- plotEplets(result_file = deepMatchR_example[[1]],
                   plot_type = "treemap",
                   cutoff = 2000,
@@ -82,5 +85,21 @@ test_that("plotEplets errors if required SAB columns are missing", {
                percPos_filter = 0.4,
                palette = "inferno"),
     regexp = "Please ensure the SAB file includes the"
+  )
+})
+
+test_that("the treemap says what to install when treemapify is missing", {
+  testthat::with_mocked_bindings(
+    requireNamespace = function(package, ...) {
+      if (identical(package, "treemapify")) FALSE else TRUE
+    },
+    .package = "base",
+    {
+      expect_error(
+        plotEplets(result_file = deepMatchR_example[[1]],
+                   plot_type = "treemap", cutoff = 2000),
+        "'treemapify' is required"
+      )
+    }
   )
 })

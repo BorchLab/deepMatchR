@@ -1,8 +1,8 @@
 #' @importFrom ggplot2 %+replace% rel coord_flip element_blank theme scale_fill_manual
-#' @importFrom data.table data.table set setorder fifelse rbindlist setcolorder setnames shift
+#' @importFrom data.table data.table set setorder fifelse rbindlist setcolorder setnames shift uniqueN as.data.table
 #' @importFrom utils head read.csv globalVariables data
+#' @importFrom tools file_ext R_user_dir
 #' @importFrom stats as.formula reorder setNames
-#' @importFrom dplyr desc
 NULL
 
 # Quiet R CMD check notes about non-standard evaluation in data.table
@@ -42,7 +42,7 @@ if (getRversion() >= "2.15.1") {
     # visualizePeptideBinding columns
     "donor_allele", "recipient_allele", "binding", "binding_rate",
     "n_peptides", "recipient_locus", "mhc_class", "total", "donor_locus",
-    "n_recipient_alleles", "ic50", "desc"
+    "n_recipient_alleles", "ic50"
   ))
 }
 
@@ -125,7 +125,6 @@ if (getRversion() >= "2.15.1") {
 }
 
 # Loading csv or xls/xlsx data
-#' @importFrom readxl read_excel
 .loadData <- function(file_path) {
   # Ensure the file exists
   if (!file.exists(file_path)) {
@@ -139,6 +138,11 @@ if (getRversion() >= "2.15.1") {
   if (file_ext == "csv") {
     return(read.csv(file_path, stringsAsFactors = FALSE))
   } else if (file_ext %in% c("xls", "xlsx")) {
+    if (!requireNamespace("readxl", quietly = TRUE)) {
+      stop("Reading '", file_ext, "' files needs the 'readxl' package. ",
+           "Install it with: install.packages('readxl'), or save the file ",
+           "as .csv.", call. = FALSE)
+    }
     return(readxl::read_excel(file_path))
   } else {
     stop("Unsupported file format. Please provide a .csv, .xls, or .xlsx file.")

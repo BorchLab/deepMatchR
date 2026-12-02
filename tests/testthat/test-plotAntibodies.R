@@ -73,3 +73,33 @@ test_that("plotAntibodies trend plot errors with incorrect input", {
     regexp = "For trend plots, 'result_file' must be a named list of data frames."
   )
 })
+
+# ---------------------------------------------------------------------------
+# patchwork is a Suggests package: the stacked table is the only thing that
+# needs it, so the gate has to name the way out.
+# ---------------------------------------------------------------------------
+
+test_that("add_table = TRUE explains itself when patchwork is missing", {
+  sab_data <- deepMatchR_example[[2]]
+  testthat::with_mocked_bindings(
+    requireNamespace = function(package, ...) {
+      if (identical(package, "patchwork")) FALSE else TRUE
+    },
+    .package = "base",
+    {
+      expect_error(
+        plotAntibodies(result_file = sab_data, type = "SAB", add_table = TRUE),
+        "'patchwork' is required for add_table = TRUE"
+      )
+      expect_error(
+        plotAntibodies(result_file = sab_data, type = "SAB", add_table = TRUE),
+        "add_table = FALSE"
+      )
+    }
+  )
+  # and the plot without the table needs nothing extra
+  expect_s3_class(
+    plotAntibodies(result_file = sab_data, type = "SAB", add_table = FALSE),
+    "ggplot"
+  )
+})

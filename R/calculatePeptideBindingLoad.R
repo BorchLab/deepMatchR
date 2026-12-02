@@ -641,7 +641,6 @@ calculatePeptideBindingLoad <- function(
 #' print(p2)
 #'
 #' @importFrom ggplot2 ggplot aes geom_tile geom_bar geom_point scale_fill_gradient2 theme_minimal labs
-#' @importFrom dplyr group_by summarise
 #' @export
 visualizePeptideBinding <- function(binding_results, 
                                     plot_type = c("heatmap", "bar_by_recipient", "bar_by_donor", "scatter"), 
@@ -657,13 +656,12 @@ visualizePeptideBinding <- function(binding_results,
   
   if (plot_type == "heatmap") {
     # Cross-locus heatmap: donor alleles vs recipient alleles
-    summary_data <- data |>
-      dplyr::group_by(donor_allele, recipient_allele) |>
-      dplyr::summarise(
-        binding_rate = mean(binding) * 100,
-        n_peptides = dplyr::n(),
-        .groups = "drop"
-      )
+    summary_data <- as.data.frame(
+      data.table::as.data.table(data)[
+        , list(binding_rate = mean(binding) * 100, n_peptides = .N),
+        by = c("donor_allele", "recipient_allele")
+      ]
+    )
     
     p <- ggplot2::ggplot(summary_data, ggplot2::aes(x = donor_allele, y = recipient_allele, fill = binding_rate)) +
       ggplot2::geom_tile(color = "white", lwd = 0.5) +
@@ -684,14 +682,12 @@ visualizePeptideBinding <- function(binding_results,
     
   } else if (plot_type == "bar_by_recipient") {
     # Bar plot by recipient allele showing total bound peptides
-    recipient_summary <- data |>
-      dplyr::group_by(recipient_allele, recipient_locus, mhc_class) |>
-      dplyr::summarise(
-        total = dplyr::n(),
-        binding = sum(binding),
-        .groups = "drop"
-      ) |>
-      dplyr::arrange(desc(binding))
+    recipient_summary <- data.table::as.data.table(data)[
+      , list(total = .N, binding = sum(binding)),
+      by = c("recipient_allele", "recipient_locus", "mhc_class")
+    ]
+    data.table::setorder(recipient_summary, -binding)
+    recipient_summary <- as.data.frame(recipient_summary)
     
     p <- ggplot2::ggplot(recipient_summary, ggplot2::aes(x = reorder(recipient_allele, binding), 
                                                          y = binding, 
@@ -711,15 +707,13 @@ visualizePeptideBinding <- function(binding_results,
     
   } else if (plot_type == "bar_by_donor") {
     # Bar plot by donor allele
-    donor_summary <- data |>
-      dplyr::group_by(donor_allele, donor_locus) |>
-      dplyr::summarise(
-        total = dplyr::n(),
-        binding = sum(binding),
-        n_recipient_alleles = dplyr::n_distinct(recipient_allele),
-        .groups = "drop"
-      ) |>
-      dplyr::arrange(desc(binding))
+    donor_summary <- data.table::as.data.table(data)[
+      , list(total = .N, binding = sum(binding),
+             n_recipient_alleles = data.table::uniqueN(recipient_allele)),
+      by = c("donor_allele", "donor_locus")
+    ]
+    data.table::setorder(donor_summary, -binding)
+    donor_summary <- as.data.frame(donor_summary)
     
     p <- ggplot2::ggplot(donor_summary, ggplot2::aes(x = reorder(donor_allele, binding), 
                                                      y = binding)) +

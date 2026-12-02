@@ -42,7 +42,6 @@
 #' @importFrom ggplot2 ggplot aes geom_bar scale_fill_manual ylab guides theme
 #' @importFrom ggplot2 element_blank geom_tile geom_text scale_y_discrete
 #' @importFrom ggplot2 scale_color_manual scale_size labs geom_vline geom_line
-#' @importFrom patchwork plot_layout
 #' @export
 plotAntibodies <- function(result_file,
                            type = "SAB",
@@ -160,6 +159,13 @@ plotAntibodies <- function(result_file,
     theme(plot.background = element_blank(), axis.title.x = element_blank(), axis.text.x = element_blank(), axis.ticks.x = element_blank())
 
   if (add_table) {
+    # The annotation table is stacked under the main panel with patchwork's
+    # `/`, so the namespace has to be loaded for that method to be registered.
+    if (!requireNamespace("patchwork", quietly = TRUE)) {
+      stop("Package 'patchwork' is required for add_table = TRUE. Install it ",
+           "with: install.packages('patchwork'), or call with add_table = FALSE.",
+           call. = FALSE)
+    }
     if (!is.null(highlight_antigen)) {
       if (all(!any(grepl(paste0(result$antigen, collapse = "|"), highlight_antigen)) & !highlight_antigen %in% c("Bw4", "Bw6"))) {
         stop("highlight_antigen selection is not within the resulting data.frame")
@@ -213,7 +219,7 @@ plotAntibodies <- function(result_file,
         guides(color = "none", size = "none")
     }
 
-    combined_plot <- if (type == "SAB") main_plot / table_plot else main_plot / table_plot + plot_layout(heights = c(ratio, 1), ncol = 1)
+    combined_plot <- if (type == "SAB") main_plot / table_plot else main_plot / table_plot + patchwork::plot_layout(heights = c(ratio, 1), ncol = 1)
     return(combined_plot)
   }
 

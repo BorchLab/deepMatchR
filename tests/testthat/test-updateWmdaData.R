@@ -15,13 +15,14 @@ test_that(".getWmdaCacheDir respects DEEPMATCHR_CACHE_DIR environment variable",
   })
 })
 
-test_that(".getWmdaCacheDir falls back to rappdirs when available", {
+test_that(".getWmdaCacheDir defaults to the R user cache directory", {
   withr::with_envvar(c(DEEPMATCHR_CACHE_DIR = ""), {
     cache_dir <- deepMatchR:::.getWmdaCacheDir()
     expect_type(cache_dir, "character")
-    expect_true(nzchar(cache_dir))
-    # Should either be rappdirs path or tempdir fallback
-    expect_true(grepl("deepMatchR", cache_dir) || grepl("Rtmp", cache_dir))
+    expect_length(cache_dir, 1L)
+    expect_identical(cache_dir, tools::R_user_dir("deepMatchR", which = "cache"))
+    # never the install directory, which is what Bioconductor checks for
+    expect_false(startsWith(cache_dir, system.file(package = "deepMatchR")))
   })
 })
 

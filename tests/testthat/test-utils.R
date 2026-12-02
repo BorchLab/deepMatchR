@@ -98,3 +98,40 @@ test_that("Class I pairs alternate within bead/loci_family; Class II pairs facto
 })
 
 
+
+# ---------------------------------------------------------------------------
+# readxl is a Suggests package: .loadData reads csv with base R and only needs
+# it for a spreadsheet.
+# ---------------------------------------------------------------------------
+
+test_that(".loadData reads csv without readxl, and says what to install for xlsx", {
+  csv <- tempfile(fileext = ".csv")
+  on.exit(unlink(csv), add = TRUE)
+  utils::write.csv(data.frame(a = 1:2, b = c("x", "y")), csv, row.names = FALSE)
+
+  testthat::with_mocked_bindings(
+    requireNamespace = function(package, ...) {
+      if (identical(package, "readxl")) FALSE else TRUE
+    },
+    .package = "base",
+    {
+      # csv path must not consult readxl at all
+      got <- .loadData(csv)
+      expect_s3_class(got, "data.frame")
+      expect_identical(got$a, 1:2)
+
+      xlsx <- tempfile(fileext = ".xlsx")
+      file.create(xlsx)
+      on.exit(unlink(xlsx), add = TRUE)
+      expect_error(.loadData(xlsx), "needs the 'readxl' package")
+      expect_error(.loadData(xlsx), "save the file")
+    }
+  )
+})
+
+test_that(".loadData still rejects an unsupported extension", {
+  f <- tempfile(fileext = ".parquet")
+  file.create(f)
+  on.exit(unlink(f), add = TRUE)
+  expect_error(.loadData(f), "Unsupported file format")
+})

@@ -3,9 +3,14 @@
 # Adjust if your package name differs:
 .pkg <- "deepMatchR"
 
-# Helpers to fetch the internal S4 env objects from your package namespace
-get_linux_env  <- function() getFromNamespace(".deepmatchrEnv_linux", .pkg)
-get_macos_env  <- function() getFromNamespace(".deepmatchrEnv_macos", .pkg)
+# basilisk is a Suggests package: it exists only for the mhcnuggets backend,
+# so everything in this file is conditional on having it installed.
+skip_if_not_installed("basilisk")
+
+# Helper to reach the internal specification builder
+env_spec <- function(platform) {
+  getFromNamespace(".deepmatchrEnvSpec", .pkg)(platform)
+}
 
 sysname <- tryCatch({
   info <- Sys.info()
@@ -84,18 +89,44 @@ test_that("deepmatchrEnv with no arguments uses auto", {
 
 # --- Internal Environment Object Tests ---
 
-test_that("internal linux environment object exists and is valid", {
-  env_lin <- get_linux_env()
-  expect_s4_class(env_lin, "BasiliskEnvironment")
-  expect_identical(env_lin@envname, "deepmatchrEnv_v2")
-  expect_identical(env_lin@pkgname, "deepMatchR")
+# The specifications are built on demand rather than held at namespace level,
+# so that the package loads with basilisk absent.
+test_that(".deepmatchrEnvSpec builds a valid specification per platform", {
+  for (p in c("linux", "macos")) {
+    spec <- env_spec(p)
+    expect_s4_class(spec, "BasiliskEnvironment")
+    expect_identical(spec@envname, "deepmatchrEnv_v2")
+    expect_identical(spec@pkgname, "deepMatchR")
+  }
 })
 
-test_that("internal macos environment object exists and is valid", {
-  env_mac <- get_macos_env()
-  expect_s4_class(env_mac, "BasiliskEnvironment")
-  expect_identical(env_mac@envname, "deepmatchrEnv_v2")
-  expect_identical(env_mac@pkgname, "deepMatchR")
+test_that("the two platforms differ only in their TensorFlow build", {
+  # basilisk folds the pip argument into the packages slot
+  lin <- env_spec("linux")@packages
+  mac <- env_spec("macos")@packages
+  expect_true(any(grepl("^tensorflow==", lin)))
+  expect_true(any(grepl("^tensorflow-macos==", mac)))
+  expect_identical(grep("^mhcnuggets==", lin, value = TRUE),
+                   grep("^mhcnuggets==", mac, value = TRUE))
+  expect_identical(grep("^python=", lin, value = TRUE),
+                   grep("^python=", mac, value = TRUE))
+})
+
+test_that(".requireBasilisk names every missing package and the alternatives", {
+  req <- getFromNamespace(".requireBasilisk", .pkg)
+  # present: passes silently
+  expect_true(req("a test"))
+
+  # absent: the message has to say what to install and what needs no Python
+  testthat::with_mocked_bindings(
+    requireNamespace = function(package, ...) FALSE,
+    .package = "base",
+    {
+      expect_error(req("a test"), "'basilisk' and 'reticulate'")
+      expect_error(req("a test"), "required for a test")
+      expect_error(req("a test"), "need no Python")
+    }
+  )
 })
 
 # --- Idempotency Tests ---

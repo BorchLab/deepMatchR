@@ -79,11 +79,6 @@ export(toSerology)
 export(typingResolution)
 export(updateWmdaData)
 export(visualizePeptideBinding)
-importFrom(basilisk,
-  basiliskRun,
-  basiliskStart,
-  basiliskStop
-)
 importFrom(data.table,
   ":=",
   as.data.table,
@@ -95,12 +90,8 @@ importFrom(data.table,
   setkey,
   setnames,
   setorder,
-  shift
-)
-importFrom(dplyr,
-  desc,
-  group_by,
-  summarise
+  shift,
+  uniqueN
 )
 importFrom(ggplot2,
   "%+replace%",
@@ -139,23 +130,21 @@ importFrom(parallel,
   detectCores,
   mclapply
 )
-importFrom(patchwork,plot_layout)
 importFrom(pwalign,
   pairwiseAlignment,
   pattern,
   score,
   subject
 )
-importFrom(readxl,read_excel)
-importFrom(reticulate,
-  import,
-  py_run_string
-)
 importFrom(stats,
   as.formula,
   reorder,
   setNames,
   xtabs
+)
+importFrom(tools,
+  R_user_dir,
+  file_ext
 )
 importFrom(utils,
   data,

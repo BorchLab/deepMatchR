@@ -428,17 +428,19 @@ isAmbiguous.hla_genotype <- function(x, ...) {
   dt <- hlaCalls(x)
   dt <- dt[dt$sample_id %in% sel_s & dt$locus %in% sel_l]
 
-  # keep the sample id column so the subset does not regenerate sample1..n
-  wide <- .callsToWide(dt, loci = sel_l, sample_id_col = TRUE)
-  out <- hlaGeno(wide)
-
+  # the calls table is passed straight through, so the subset keeps its real
+  # sample identifiers instead of regenerating sample1..n from a wide view
   meta <- hlaMeta(x)
+  meta_sub <- NULL
   if (nrow(meta) == length(samples) && ncol(meta) > 0L) {
-    keep <- match(sel_s, samples)
-    out$metadata <- meta[keep, , drop = FALSE]
+    meta_sub <- meta[match(sel_s, samples), , drop = FALSE]
+    rownames(meta_sub) <- sel_s
   }
-  out$imgt_version <- x$imgt_version
-  out
+  gl_sub <- if (!is.null(x$gl)) x$gl[names(x$gl) %in% sel_s] else NULL
+
+  .newHlaGenotype(calls = dt, loci = sel_l, metadata = meta_sub,
+                  typing = x$typing, imgt_version = x$imgt_version,
+                  gl = gl_sub, provenance = x$provenance)
 }
 
 #' Resolve a character / numeric / logical index against a set of names
@@ -549,7 +551,10 @@ summary.hla_genotype <- function(object, ...) {
     resolved <- !is.na(sub$allele)
     data.frame(
       locus      = l,
-      samples    = length(unique(sub$sample_id[resolved])),
+      # samples with any call here, resolved or not: a serologic or untyped
+      # locus was still attempted, and reporting 0 samples for it reads as
+      # though the locus were absent from the panel
+      samples    = length(unique(sub$sample_id)),
       resolved   = sum(resolved),
       ambiguous  = sum(sub$call_type %in% c("ambiguity_list", "nmdp_code")),
       serologic  = sum(sub$call_type == "serology"),

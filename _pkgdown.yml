@@ -47,12 +47,43 @@ navbar:
       aria-label: GitHub
 
 reference:
+- title: HLA Import & Export
+  desc: Read typing data into a genotype object, and write it back out
+  contents:
+  - loadHLA
+  - combineHLA
+  - print.hla_calls_list
+  - hlaFormats
+  - detectHLAFormat
+  - registerHLAFormat
+  - parseGLString
+  - asGLString
+
 - title: HLA Genotypes
   desc: Create and work with HLA genotype objects
   contents:
   - hlaGeno
   - validateHlaGeno
   - print.hla_genotype
+  - summary.hla_genotype
+
+- title: Accessors
+  desc: The supported interface to an hla_genotype object
+  contents:
+  - hlaCalls
+  - hlaMeta
+  - hlaLoci
+  - hlaSamples
+  - hlaAlleles
+  - imgtVersion
+  - typingResolution
+  - copyNumber
+  - isHomozygous
+  - isAmbiguous
+  - "[.hla_genotype"
+  - dim.hla_genotype
+  - dimnames.hla_genotype
+  - as.data.frame.hla_genotype
 
 - title: Sequence Analysis
   desc: Functions for retrieving and comparing HLA sequences

@@ -634,3 +634,42 @@ if (getRversion() >= "2.15.1") {
 `%||%` <- function(x, y) {
   if (is.null(x) || length(x) == 0L) y else x
 }
+
+#' Truncate an allele string to a number of fields
+#'
+#' @description
+#' `"A*01:01:01:01"` at two fields is `"A*01:01"`. A value that is not an
+#' allele -- a serologic antigen, an absence sentinel, `NA` -- is returned
+#' unchanged, so this can be applied to a whole column without first
+#' partitioning it by call type.
+#'
+#' Expression suffixes are dropped along with the fields they sit on, which is
+#' the point: `A*24:02:01:02L` and `A*24:02` are the same call at two fields,
+#' and a comparison at that depth must treat them as equal.
+#'
+#' @param x Character vector of allele strings.
+#' @param fields Integer, 1 to 4. `NULL` returns `x` unchanged.
+#'
+#' @return A character vector the same length as `x`.
+#' @keywords internal
+#' @noRd
+.truncateAllele <- function(x, fields = NULL) {
+  if (is.null(fields)) {
+    return(x)
+  }
+  fields <- as.integer(fields)
+  if (length(fields) != 1L || is.na(fields) || fields < 1L || fields > 4L) {
+    stop("'at_resolution' must be a single integer between 1 and 4.",
+         call. = FALSE)
+  }
+  vapply(x, function(a) {
+    if (is.na(a) || !nzchar(a)) {
+      return(a)
+    }
+    p <- .parseAllele(a)
+    if (is.null(p) || p$n_fields <= fields) {
+      return(a)
+    }
+    paste0(p$locus, "*", paste(p$digits[seq_len(fields)], collapse = ":"))
+  }, character(1), USE.NAMES = FALSE)
+}

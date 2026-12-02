@@ -182,7 +182,10 @@ toSerology <- function(x,
   # Look up serology
   serology <- .lookupSerology(allele_locus, allele_2f, wmda_data$serology)
 
-  if (is.na(serology)) {
+  # WMDA stores "no serologic equivalent" as 0 and "unknown" as ?, in the same
+  # column as the antigen numbers. Pasting either onto the locus prefix yields
+  # the non-antigens "A0" and "A?", so both are an absent mapping.
+  if (is.na(serology) || serology %in% .SEROLOGY_NO_CALL) {
     return(.handleUnknown(allele, na_action, paste0("No serology mapping for ", allele_locus, "*", allele_2f)))
   }
 

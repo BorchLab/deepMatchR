@@ -19,7 +19,9 @@ A logical matrix, samples by `<locus>_<copy>`.
 }
 \description{
 `TRUE` where a slot holds something other than one resolved allele: an
-ambiguity list or an unexpanded NMDP code.
+ambiguity list, an unexpanded NMDP code, or any call carrying more than one
+candidate allele. The last covers a serologic call that [fromSerology()] has
+expanded, which is ambiguous at allele level however it was recorded.
 }
 \examples{
 geno <- hlaGeno(data.frame(A_1 = "A*01:01/A*01:02", A_2 = "A*02:01"))

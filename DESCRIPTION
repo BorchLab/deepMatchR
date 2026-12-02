@@ -24,12 +24,15 @@ Imports:
 	grDevices,
 	immReferent,
 	memoise,
+	methods,
 	parallel,
 	patchwork,
 	pwalign,
 	readxl,
 	reticulate,
-	stats
+	S4Vectors,
+	stats,
+	SummarizedExperiment
 Suggests:
 	BiocStyle,
 	Biostrings,

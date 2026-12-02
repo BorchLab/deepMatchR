@@ -85,6 +85,23 @@ reference:
   - dimnames.hla_genotype
   - as.data.frame.hla_genotype
 
+- title: Pairs & Cohorts
+  desc: Assemble recipient-donor pairs and score a whole cohort
+  contents:
+  - pairHLA
+  - matchLoad
+  - hlaPairs
+  - print.hla_pairs
+  - length.hla_pairs
+  - "[.hla_pairs"
+
+- title: Coercion
+  desc: Bridge into Bioconductor containers
+  contents:
+  - asSummarizedExperiment
+  - fromSummarizedExperiment
+  - hla_genotype-coercion
+
 - title: Sequence Analysis
   desc: Functions for retrieving and comparing HLA sequences
   contents:
@@ -111,6 +128,7 @@ reference:
   desc: Convert between molecular and serological HLA nomenclature
   contents:
   - toSerology
+  - fromSerology
   - updateWmdaData
   - clearWmdaCache
 

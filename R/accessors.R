@@ -364,7 +364,9 @@ isHomozygous.hla_genotype <- function(x, loci = NULL, ...) {
 #'
 #' @description
 #' `TRUE` where a slot holds something other than one resolved allele: an
-#' ambiguity list or an unexpanded NMDP code.
+#' ambiguity list, an unexpanded NMDP code, or any call carrying more than one
+#' candidate allele. The last covers a serologic call that [fromSerology()] has
+#' expanded, which is ambiguous at allele level however it was recorded.
 #'
 #' @param x An `hla_genotype` object.
 #' @param ... Unused.
@@ -392,8 +394,11 @@ isAmbiguous.hla_genotype <- function(x, ...) {
   cols <- unique(key)
   out <- matrix(NA, nrow = length(samples), ncol = length(cols),
                 dimnames = list(samples, cols))
-  out[cbind(match(dt$sample_id, samples), match(key, cols))] <-
-    dt$call_type %in% c("ambiguity_list", "nmdp_code")
+  flag <- dt$call_type %in% c("ambiguity_list", "nmdp_code")
+  if (is.list(dt$candidates)) {
+    flag <- flag | lengths(dt$candidates) > 1L
+  }
+  out[cbind(match(dt$sample_id, samples), match(key, cols))] <- flag
   out
 }
 

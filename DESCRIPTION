@@ -20,7 +20,6 @@ Depends:
 Imports:
 	basilisk,
 	data.table,
-	directlabels,
 	dplyr,
 	ggplot2,
 	grDevices,
@@ -35,6 +34,7 @@ Imports:
 Suggests:
 	BiocStyle,
 	Biostrings,
+	directlabels,
 	knitr,
 	mockery,
 	pkgdown,

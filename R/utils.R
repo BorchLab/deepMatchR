@@ -410,3 +410,210 @@ if (getRversion() >= "2.15.1") {
   
   return(sorted_levels)
 }
+#' Assert that a genotype object holds exactly one sample
+#'
+#' @description
+#' Several pairwise functions (`calculateMismatchLoad()`, `calculateEpletLoad()`,
+#' `calculatePeptideBindingLoad()`) analyze a single donor-recipient pair and read
+#' only the first row of the genotype data. Passing a multi-sample genotype would
+#' silently return a result computed from the first individual alone. This helper
+#' turns that into an explicit error.
+#'
+#' Kept as a standalone function rather than folded into [validateHlaGeno()],
+#' because the test suite mocks `validateHlaGeno` away in several files and any
+#' check placed inside it would not execute there.
+#'
+#' @param x An object; only `hla_genotype` objects are checked.
+#' @param arg_name Name of the calling argument, used in the error message.
+#'
+#' @return Invisibly `TRUE`, or throws an error.
+#' @keywords internal
+#' @noRd
+.assertSingleSample <- function(x, arg_name = "genotype") {
+  if (!inherits(x, "hla_genotype")) {
+    return(invisible(TRUE))
+  }
+  if (!is.data.frame(x$data)) {
+    return(invisible(TRUE))
+  }
+  n <- nrow(x$data)
+  if (n > 1L) {
+    stop("'", arg_name, "' contains ", n, " samples. This function compares a single ",
+         "donor-recipient pair and would otherwise use only the first row. Subset to ",
+         "one sample before calling.", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# ---------------------------------------------------------------------------
+# Allele column identification
+#
+# Three mutually inconsistent schemes existed for locating allele columns in a
+# wide genotype data frame:
+#   * grep("^(A|B|C)_")              in calculateMismatchLoad() / calculateEpletLoad()
+#   * seq_len(ncol(df))              the "all columns" branch of both of the above
+#   * grep("^[A-Z]+[0-9]*_[12]$")    in .toSerologyGenotype()
+# They disagreed on DRB3/4/5, on the `A_ser_1` columns that toSerology() itself
+# adds, and on non-allele metadata columns such as `sample_id`. The helpers
+# below are the single shared implementation.
+# ---------------------------------------------------------------------------
+
+#' Known HLA loci recognized in wide-format column names
+#'
+#' @keywords internal
+#' @noRd
+.HLA_LOCI <- c(
+  # classical class I
+  "A", "B", "C",
+  # non-classical class I
+  "E", "F", "G",
+  # class II
+  "DRA", paste0("DRB", 1:9),
+  "DQA1", "DQA2", "DQB1", "DQB2",
+  "DPA1", "DPA2", "DPB1", "DPB2",
+  "DMA", "DMB", "DOA", "DOB",
+  # MHC class I chain-related
+  "MICA", "MICB"
+)
+
+#' Regular expression matching an allele column in a wide genotype data frame
+#'
+#' @description
+#' Matches `<locus>_<copy>`, optionally prefixed with `HLA-` or `HLA_`, where
+#' `<locus>` is one of [.HLA_LOCI] and `<copy>` is one or more digits. Anchored at
+#' both ends, so `sample_id` and the `A_ser_1` serology columns added by
+#' [toSerology()] are both correctly excluded.
+#'
+#' @keywords internal
+#' @noRd
+.locusRegex <- function() {
+  paste0("^(HLA[-_])?(", paste(.HLA_LOCI, collapse = "|"), ")_[0-9]+$")
+}
+
+#' Test whether column names are allele columns
+#'
+#' @param cols Character vector of column names.
+#' @return Logical vector the same length as `cols`.
+#' @keywords internal
+#' @noRd
+.isLocusColumn <- function(cols) {
+  grepl(.locusRegex(), cols)
+}
+
+#' Extract the locus from allele column names
+#'
+#' @param cols Character vector of column names.
+#' @return Character vector of locus names, `NA` where `cols` is not an allele
+#'   column.
+#' @keywords internal
+#' @noRd
+.locusOf <- function(cols) {
+  out <- rep(NA_character_, length(cols))
+  hit <- .isLocusColumn(cols)
+  if (any(hit)) {
+    stripped <- sub("^HLA[-_]", "", cols[hit])
+    out[hit] <- sub("_[0-9]+$", "", stripped)
+  }
+  out
+}
+
+#' Locate allele columns in a wide genotype data frame
+#'
+#' @param df A wide data frame of HLA calls.
+#' @param loci Optional character vector of loci to restrict to. `NULL` returns
+#'   every allele column.
+#' @param value If `TRUE` return column names, otherwise integer indices.
+#' @return Column names or indices, in the order they appear in `df`.
+#' @keywords internal
+#' @noRd
+.alleleCols <- function(df, loci = NULL, value = FALSE) {
+  cols <- colnames(df)
+  keep <- .isLocusColumn(cols)
+  if (!is.null(loci)) {
+    keep <- keep & (.locusOf(cols) %in% loci)
+  }
+  if (value) cols[keep] else which(keep)
+}
+
+#' Loci present in a wide genotype data frame
+#'
+#' @description
+#' Replacement for `unique(sub("_.*", "", colnames(df)))`, which mis-reads any
+#' non-allele column: a `sample_id` column yields a spurious locus named
+#' `"sample"`.
+#'
+#' @param df A wide data frame of HLA calls.
+#' @return Character vector of unique loci, in column order.
+#' @keywords internal
+#' @noRd
+.lociFromWide <- function(df) {
+  unique(stats::na.omit(.locusOf(colnames(df))))
+}
+
+#' Locate an allele in IMGT/HLA FASTA sequence names
+#'
+#' @description
+#' IMGT/HLA FASTA headers have the form
+#' `"HLA:HLA00001 A*01:01:01:01 365 bp"`, and [immReferent::getIMGT()] returns
+#' them verbatim as the names of the sequence set. Matching the allele as a plain
+#' substring of the whole header is wrong in several ways: it also matches the
+#' accession and the length field (so `"365"` and `"HLA00001"` both "find" an
+#' allele), it ignores field boundaries (so `"A*02:1"` matches `A*02:10`), and it
+#' ignores expression suffixes (so `"A*01:01:01:02"` matches the null allele
+#' `A*01:01:01:02N`, whose sequence is truncated to 200 aa rather than 365).
+#'
+#' This helper matches against the allele field only, and only at field
+#' boundaries.
+#'
+#' @details
+#' Resolution order:
+#' \enumerate{
+#'   \item an exact match on the allele field;
+#'   \item otherwise a higher-resolution extension of the query, i.e. the query
+#'     followed by `":"`. Among those, alleles carrying an expression suffix
+#'     (`N`, `Q`, `L`, `S`, `A`, `C`) are deprioritized, because null and
+#'     low-expression alleles have truncated sequences and should never be
+#'     returned for a query that did not name them.
+#' }
+#'
+#' @param allele_name Allele string, e.g. `"A*01:01"`.
+#' @param seq_names Character vector of IMGT FASTA header lines.
+#'
+#' @return Integer index into `seq_names`, or `NA_integer_` if nothing matched.
+#' @keywords internal
+#' @noRd
+.matchAlleleIndex <- function(allele_name, seq_names) {
+  if (length(seq_names) == 0L) {
+    return(NA_integer_)
+  }
+  hdr_allele <- .imgtHeaderAllele(seq_names)
+
+  exact <- which(hdr_allele == allele_name)
+  if (length(exact) > 0L) {
+    return(exact[1L])
+  }
+
+  ext <- which(startsWith(hdr_allele, paste0(allele_name, ":")))
+  if (length(ext) == 0L) {
+    return(NA_integer_)
+  }
+  # prefer fully expressed alleles over null / low-expression ones
+  plain <- ext[!grepl("[A-Z]$", hdr_allele[ext])]
+  if (length(plain) > 0L) {
+    return(plain[1L])
+  }
+  ext[1L]
+}
+
+#' Extract the allele field from IMGT/HLA FASTA headers
+#'
+#' @param seq_names Character vector of IMGT FASTA header lines, e.g.
+#'   `"HLA:HLA00001 A*01:01:01:01 365 bp"`.
+#' @return Character vector of allele strings, e.g. `"A*01:01:01:01"`.
+#' @keywords internal
+#' @noRd
+.imgtHeaderAllele <- function(seq_names) {
+  # second whitespace-delimited field; headers without one fall back to the
+  # whole string so that an already-bare allele name still matches
+  sub("^[^[:space:]]+[[:space:]]+([^[:space:]]+).*$", "\\1", seq_names)
+}

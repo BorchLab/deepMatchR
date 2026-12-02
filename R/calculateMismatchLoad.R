@@ -88,6 +88,8 @@ calculateMismatchLoad <- function(recipient_geno,
   # Validation (same as original)
   validateHlaGeno(recipient_geno)
   validateHlaGeno(donor_geno)
+  .assertSingleSample(recipient_geno, "recipient_geno")
+  .assertSingleSample(donor_geno, "donor_geno")
   
   shared_loci <- intersect(recipient_geno$locus_present, donor_geno$locus_present)
   if (!is.null(loci)) shared_loci <- intersect(shared_loci, loci)

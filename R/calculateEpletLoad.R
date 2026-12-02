@@ -66,6 +66,8 @@ calculateEpletLoad <- function(recipient_geno,
   # Validate genotypes
   validateHlaGeno(recipient_geno)
   validateHlaGeno(donor_geno)
+  .assertSingleSample(recipient_geno, "recipient_geno")
+  .assertSingleSample(donor_geno, "donor_geno")
   
   # Determine loci
   shared_loci <- intersect(recipient_geno$locus_present, donor_geno$locus_present)

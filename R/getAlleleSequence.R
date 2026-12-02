@@ -74,12 +74,26 @@ getAlleleSequence <- function(allele_name,
     suppressMessages = TRUE
   )
   
-  # Find the index of the first sequence that contains the allele name
-  match_idx <- grep(allele_name, names(hla_sequences), fixed = TRUE)[1]
-  
+  # Match on the allele field only, at field boundaries. A plain substring match
+  # over the whole FASTA header also hits the accession and length fields, and
+  # ignores both field boundaries and expression suffixes. See .matchAlleleIndex().
+  seq_names <- names(hla_sequences)
+  match_idx <- .matchAlleleIndex(allele_name, seq_names)
+
   # Check if a match was found
   if (is.na(match_idx)) {
-    stop("Allele '", allele_name, "' not found in the IMGT/HLA database for type '", type, "'.")
+    near <- utils::head(
+      grep(allele_name, .imgtHeaderAllele(seq_names), fixed = TRUE, value = TRUE),
+      5L
+    )
+    stop("Allele '", allele_name, "' not found in the IMGT/HLA database for type '",
+         type, "'.",
+         if (length(near) > 0L) {
+           paste0(" Did you mean one of: ", paste(near, collapse = ", "), "?")
+         } else {
+           ""
+         },
+         call. = FALSE)
   }
   
   # Return the sequence as a character string

@@ -139,7 +139,7 @@ calculatePeptideBindingLoad <- function(
   aggregate_method <- match.arg(aggregate_method)
 
  # --- 1. Process recipient to get HLA alleles ---
-  recipient_alleles <- .extractAlleles(recipient)
+  recipient_alleles <- .extractAlleles(recipient, "recipient")
   if (length(recipient_alleles) == 0L) {
     stop("No valid recipient HLA alleles found.")
   }
@@ -228,9 +228,10 @@ calculatePeptideBindingLoad <- function(
 
 #' Extract allele names from various input types
 #' @keywords internal
-.extractAlleles <- function(x) {
+.extractAlleles <- function(x, arg_name = "genotype") {
   if (inherits(x, "hla_genotype")) {
     validateHlaGeno(x)
+    .assertSingleSample(x, arg_name)
     alleles <- unlist(x$data[1, , drop = TRUE])
     alleles <- alleles[!is.na(alleles) & nzchar(alleles)]
     return(unique(as.character(alleles)))
@@ -256,8 +257,8 @@ calculatePeptideBindingLoad <- function(
   }
 
   # Otherwise, derive peptides from sequence comparison
-  donor_alleles <- .extractAlleles(donor)
-  recipient_alleles <- .extractAlleles(recipient)
+  donor_alleles <- .extractAlleles(donor, "donor")
+  recipient_alleles <- .extractAlleles(recipient, "recipient")
 
   # Get mismatched positions and generate peptides
   peptides <- .deriveMismatchedPeptides(

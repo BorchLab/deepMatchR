@@ -57,7 +57,20 @@ test_that("type-specific clearing removes only matching files", {
   expect_false(dir.exists(td))
 })
 
-test_that("in-memory clear path emits informative message and returns invisibly", {
-  expect_message(clearSequenceCache(), "In-memory cache clearing", fixed = TRUE)
+test_that("the in-memory clear path empties the session caches", {
+  # The session caches live in the namespace, so this no longer needs a restart.
+  mock <- function(gene, type, suppressMessages = TRUE) {
+    c("A*01:01" = "YFAMYGEK", "A*02:01" = "YFDMYGEK")
+  }
+  testthat::with_mocked_bindings(getIMGT = mock, .package = "immReferent", {
+    clearSequenceCache()
+    getAlleleSequence("A*01:01", type = "PROT", use_cache = TRUE)
+    expect_length(ls(deepMatchR:::.imgtEnv), 1L)
+    expect_length(ls(deepMatchR:::.seqMemoEnv), 1L)
+
+    expect_message(clearSequenceCache(), "Cleared the in-memory sequence cache")
+    expect_length(ls(deepMatchR:::.imgtEnv), 0L)
+    expect_length(ls(deepMatchR:::.seqMemoEnv), 0L)
+  })
   expect_invisible(clearSequenceCache())
 })

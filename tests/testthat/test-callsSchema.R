@@ -122,3 +122,36 @@ test_that("wide -> long -> wide round trips the raw values", {
     expect_equal(back[[cn]], df[[cn]], info = cn)
   }
 })
+
+test_that("classifying distinct values once gives the same table as per cell", {
+  # .wideToCalls classifies unique raw values and indexes back; this pins that
+  # the dedup, including its NA handling, matches a straight per-cell pass.
+  df <- data.frame(
+    sample_id = paste0("s", 1:4),
+    A_1 = c("A*01:01", "A*01:01", NA, "A1"),
+    A_2 = c("A*02:01", "A*01:01", "A*02:01:01:01", ""),
+    DRB3_1 = c("DRBX*NNNN", NA, "DRB3*01:01", "DRBX*NNNN"),
+    stringsAsFactors = FALSE
+  )
+  got <- .wideToCalls(df)
+
+  per_cell <- do.call(rbind, lapply(c("A_1", "A_2", "DRB3_1"), function(cn) {
+    cls <- lapply(as.character(df[[cn]]), .classifyCall)
+    data.frame(
+      sample_id = df$sample_id,
+      locus = .locusOf(cn),
+      copy = as.integer(sub("^.*_([0-9]+)$", "\\1", cn)),
+      allele = vapply(cls, function(z) z$allele, character(1)),
+      call_type = vapply(cls, function(z) z$call_type, character(1)),
+      stringsAsFactors = FALSE
+    )
+  }))
+  per_cell <- per_cell[order(per_cell$sample_id, per_cell$locus,
+                             per_cell$copy), ]
+
+  expect_identical(got$allele, per_cell$allele)
+  expect_identical(got$call_type, per_cell$call_type)
+  # and the distinct call types are all represented, so this is a real check
+  expect_setequal(unique(got$call_type),
+                  c("allele", "serology", "absent", "untyped"))
+})

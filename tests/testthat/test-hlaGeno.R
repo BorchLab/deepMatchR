@@ -92,3 +92,38 @@ test_that("print.hla_genotype returns object invisibly", {
   result <- capture.output(ret_val <- print(geno))
   expect_identical(ret_val, geno)
 })
+# ---------------------------------------------------------------------------
+# hlaGeno() now routes through the single private constructor.
+# ---------------------------------------------------------------------------
+
+test_that("hlaGeno does not invent loci from non-allele columns", {
+  geno <- hlaGeno(data.frame(
+    sample_id = "s1", A_1 = "A*01:01", B_1 = "B*07:02",
+    age = 50, outcome = "graft_loss", stringsAsFactors = FALSE
+  ))
+  # the regression: sub("_.*", "", .) produced "sample" as a locus
+  expect_equal(geno$locus_present, c("A", "B"))
+  expect_false(any(c("sample", "age", "outcome") %in% geno$locus_present))
+})
+
+test_that("hlaGeno keeps the wide frame verbatim and derives the calls", {
+  df <- data.frame(A_1 = "A*01:01", age = 50, stringsAsFactors = FALSE)
+  geno <- hlaGeno(df)
+  expect_equal(geno$data, df)
+  expect_s3_class(geno$calls, "data.table")
+  expect_identical(nrow(geno$calls), 1L)
+  # the covariate is reachable as metadata, not as an allele
+  expect_true("age" %in% colnames(hlaMeta(geno)))
+})
+
+test_that("hlaGeno picks up a sample id column instead of numbering rows", {
+  geno <- hlaGeno(data.frame(sample_id = c("P1", "P2"),
+                             A_1 = c("A*01:01", "A*02:01"),
+                             stringsAsFactors = FALSE))
+  expect_equal(hlaSamples(geno), c("P1", "P2"))
+})
+
+test_that("hlaGeno refuses a non-data-frame", {
+  expect_error(hlaGeno("A*01:01"), "must be a data frame")
+  expect_error(hlaGeno(list(A_1 = "A*01:01")), "must be a data frame")
+})

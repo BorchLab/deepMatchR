@@ -6,9 +6,23 @@
 #' present.
 #'
 #' @param df A data frame where rows are individuals and columns represent
-#'   HLA alleles (e.g., A_1, A_2, B_1, B_2, ...).
+#'   HLA alleles (e.g., A_1, A_2, B_1, B_2, ...). Columns that are not allele
+#'   slots are kept as per-sample metadata rather than read as loci.
 #'
 #' @return An object of class `hla_genotype`.
+#'
+#' @details
+#' Loci are read with [.isLocusColumn()], not by cutting each column name at
+#' its first underscore. The older inference turned a `sample_id` column into a
+#' locus called `sample` and an `age` column into one called `age`, and the
+#' downstream functions then treated those values as alleles.
+#'
+#' `df` is stored verbatim, and a normalized long form of the calls is derived
+#' from it. Use the accessors -- [hlaLoci()], [hlaAlleles()], [hlaMeta()],
+#' [hlaCalls()] -- rather than reaching into the object.
+#'
+#' @seealso [loadHLA()] and [combineHLA()] for reading typing data from files,
+#'   GL Strings or serologic archives.
 #'
 #' @examples
 #' # Create a genotype from a data frame
@@ -19,24 +33,22 @@
 #' geno <- hlaGeno(recipient)
 #' print(geno)
 #'
-#' # Access components
-#' geno$locus_present
-#' geno$data
+#' # Read it back through the accessors
+#' hlaLoci(geno)
+#' hlaAlleles(geno)
+#'
+#' # Covariates ride along as metadata; they are not loci
+#' with_age <- hlaGeno(data.frame(A_1 = "A*01:01", age = 50))
+#' hlaLoci(with_age)
+#' hlaMeta(with_age)
 #'
 #' @export
 hlaGeno <- function(df) {
-
-  # Get loci from column names (e.g., "A" from "A_1")
-  loci <- unique(sub("_.*", "", colnames(df)))
-
-  # Create the object
-  structure(
-    list(
-      data = df,
-      locus_present = loci
-    ),
-    class = "hla_genotype"
-  )
+  if (!is.data.frame(df)) {
+    stop("'df' must be a data frame of allele columns; got ",
+         class(df)[1], ".", call. = FALSE)
+  }
+  .newHlaGenotype(data = df)
 }
 
 #' Validate an hla_genotype object
@@ -81,9 +93,9 @@ print.hla_genotype <- function(x, ...) {
   validateHlaGeno(x)
   cat("HLA Genotype Data\n")
   cat("-----------------\n")
-  cat("Loci present:", paste(x$locus_present, collapse = ", "), "\n")
+  cat("Loci present:", paste(hlaLoci(x), collapse = ", "), "\n")
   cat("Number of samples:", nrow(x$data), "\n\n")
-  print(head(x$data))
+  print(utils::head(x$data))
   invisible(x)
 }
 

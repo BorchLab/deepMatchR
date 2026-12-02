@@ -136,3 +136,27 @@ test_that(".matchAlleleIndex rejects field-boundary and non-allele-field matches
 test_that(".matchAlleleIndex handles empty input", {
   expect_true(is.na(.matchAlleleIndex("A*01:01", character(0))))
 })
+
+test_that(".extractAlleles reads the calls, not every column of $data", {
+  # the regression: $data[1, ] took covariate columns too, so a spreadsheet
+  # carrying age and outcome handed "50" and "ok" to the binding predictor
+  g <- hlaGeno(data.frame(A_1 = "A*01:01", A_2 = "A*02:01",
+                          age = 50, outcome = "ok"))
+  expect_setequal(.extractAlleles(g), c("A*01:01", "A*02:01"))
+  expect_false(any(c("50", "ok") %in% .extractAlleles(g)))
+})
+
+test_that(".extractAlleles reports calls that are not resolved alleles", {
+  g <- hlaGeno(data.frame(A_1 = "A*01:01", A_2 = "A1",
+                          B_1 = "B*07:02/B*07:03"))
+  expect_warning(out <- .extractAlleles(g), "not resolved alleles")
+  expect_identical(out, "A*01:01")
+  expect_warning(.extractAlleles(g), "A1")
+})
+
+test_that(".extractAlleles stays quiet about expected absences", {
+  g <- hlaGeno(data.frame(A_1 = "A*01:01", DRB3_1 = "DRBX*NNNN",
+                          DRB4_1 = NA_character_))
+  expect_silent(out <- .extractAlleles(g))
+  expect_identical(out, "A*01:01")
+})

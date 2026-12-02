@@ -211,11 +211,20 @@
     return(.emptyCalls())
   }
 
-  pieces <- lapply(acols, function(cn) {
+  # Classify each DISTINCT raw value once, then index back. Classification
+  # depends only on the string, so a cohort whose 80,000 slots hold a few
+  # thousand distinct alleles pays for the few thousand. Doing it per cell made
+  # hlaGeno() on a 10,000-sample frame take seconds.
+  raws <- lapply(acols, function(cn) as.character(df[[cn]]))
+  universe <- unique(unlist(raws, use.names = FALSE))
+  classified <- lapply(universe, .classifyCall)
+
+  pieces <- lapply(seq_along(acols), function(k) {
+    cn <- acols[k]
     locus <- .locusOf(cn)
     copy <- as.integer(sub("^.*_([0-9]+)$", "\\1", cn))
-    raw <- as.character(df[[cn]])
-    cls <- lapply(raw, .classifyCall)
+    raw <- raws[[k]]
+    cls <- classified[match(raw, universe)]
     data.table::data.table(
       sample_id  = sample_id,
       locus      = locus,

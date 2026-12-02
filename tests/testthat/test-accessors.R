@@ -1,7 +1,10 @@
-# Tests for the hla_genotype accessors. These run against objects built by the
-# current hlaGeno(), which carries no `calls` field, so they also exercise the
-# derive-from-$data fallback that lets the accessor API predate the constructor
-# rewrite.
+# Tests for the hla_genotype accessors.
+#
+# hlaGeno() now routes through the private constructor, so its objects carry a
+# `calls` field. The derive-from-$data fallback still has to work, because an
+# object saved before that change -- or hand-built by third-party code the way
+# toSerology() used to -- has only `data` and `locus_present`. legacy_geno()
+# below is that shape, and the first test pins the fallback against it.
 
 make_geno <- function() {
   hlaGeno(data.frame(
@@ -16,11 +19,31 @@ make_geno <- function() {
   ))
 }
 
+legacy_geno <- function() {
+  # exactly the shape every hla_genotype had before the constructor landed
+  structure(
+    list(data = make_geno()$data, locus_present = c("A", "B", "DRB3")),
+    class = "hla_genotype"
+  )
+}
+
 test_that("accessors work on objects with no calls field (the $data fallback)", {
+  old <- legacy_geno()
+  expect_null(old$calls)
+  expect_s3_class(hlaCalls(old), "data.table")
+  expect_gt(nrow(hlaCalls(old)), 0L)
+
+  # and the fallback agrees with the constructor on the same wide frame
+  expect_equal(hlaCalls(old), hlaCalls(make_geno()))
+  expect_equal(hlaSamples(old), hlaSamples(make_geno()))
+  expect_equal(hlaLoci(old), hlaLoci(make_geno()))
+  expect_equal(hlaAlleles(old), hlaAlleles(make_geno()))
+})
+
+test_that("hlaGeno now carries the normalized calls table", {
   geno <- make_geno()
-  expect_null(geno$calls)
-  expect_s3_class(hlaCalls(geno), "data.table")
-  expect_gt(nrow(hlaCalls(geno)), 0L)
+  expect_s3_class(geno$calls, "data.table")
+  expect_true(all(c("calls", "data", "locus_present") %in% names(geno)))
 })
 
 test_that("hlaSamples and hlaLoci read the real sample ids and loci", {

@@ -232,9 +232,23 @@ calculatePeptideBindingLoad <- function(
   if (inherits(x, "hla_genotype")) {
     validateHlaGeno(x)
     .assertSingleSample(x, arg_name)
-    alleles <- unlist(x$data[1, , drop = TRUE])
-    alleles <- alleles[!is.na(alleles) & nzchar(alleles)]
-    return(unique(as.character(alleles)))
+    # Read through the calls table rather than taking every column of $data.
+    # A spreadsheet that carries covariates alongside the typing -- which
+    # hlaMeta() explicitly supports -- would otherwise turn `age = 50` into an
+    # allele named "50" and hand it to the binding predictor.
+    dt <- hlaCalls(x)
+    unresolved <- is.na(dt$allele) | !nzchar(dt$allele)
+    # untyped and absent are expected absences, not something to report
+    reportable <- unresolved & !dt$call_type %in% c("untyped", "absent")
+    if (any(reportable)) {
+      lost <- unique(dt$allele_raw[reportable])
+      warning("Ignored ", sum(reportable), " call(s) in '", arg_name,
+              "' that are not resolved alleles: ",
+              paste(utils::head(lost, 5), collapse = ", "),
+              if (length(lost) > 5) ", ..." else "",
+              ". Peptide binding needs allele-level typing.", call. = FALSE)
+    }
+    return(unique(as.character(dt$allele[!unresolved])))
   }
   if (is.character(x)) {
     # Check if these look like alleles (contain *)

@@ -8,7 +8,8 @@ hlaGeno(df)
 }
 \arguments{
 \item{df}{A data frame where rows are individuals and columns represent
-HLA alleles (e.g., A_1, A_2, B_1, B_2, ...).}
+HLA alleles (e.g., A_1, A_2, B_1, B_2, ...). Columns that are not allele
+slots are kept as per-sample metadata rather than read as loci.}
 }
 \value{
 An object of class `hla_genotype`.
@@ -17,6 +18,16 @@ An object of class `hla_genotype`.
 Creates a new `hla_genotype` object from a data frame of HLA calls. The
 object is a list containing the genotype data and a record of the loci
 present.
+}
+\details{
+Loci are read with [.isLocusColumn()], not by cutting each column name at
+its first underscore. The older inference turned a `sample_id` column into a
+locus called `sample` and an `age` column into one called `age`, and the
+downstream functions then treated those values as alleles.
+
+`df` is stored verbatim, and a normalized long form of the calls is derived
+from it. Use the accessors -- [hlaLoci()], [hlaAlleles()], [hlaMeta()],
+[hlaCalls()] -- rather than reaching into the object.
 }
 \examples{
 # Create a genotype from a data frame
@@ -27,8 +38,17 @@ recipient <- data.frame(
 geno <- hlaGeno(recipient)
 print(geno)
 
-# Access components
-geno$locus_present
-geno$data
+# Read it back through the accessors
+hlaLoci(geno)
+hlaAlleles(geno)
 
+# Covariates ride along as metadata; they are not loci
+with_age <- hlaGeno(data.frame(A_1 = "A*01:01", age = 50))
+hlaLoci(with_age)
+hlaMeta(with_age)
+
+}
+\seealso{
+[loadHLA()] and [combineHLA()] for reading typing data from files,
+  GL Strings or serologic archives.
 }

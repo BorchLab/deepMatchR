@@ -203,3 +203,40 @@ test_that("clearWmdaCache works without error", {
   # Should not error even if no cache exists
   expect_silent(clearWmdaCache(verbose = FALSE))
 })
+
+# ---------------------------------------------------------------------------
+# return = "genotype" is built by the private constructor, not by a local
+# structure() call that would quietly drop any field added to the class.
+# ---------------------------------------------------------------------------
+
+test_that("the genotype return carries the whole class, not just data", {
+  geno <- hlaGeno(data.frame(A_1 = "A*01:01", A_2 = "A*02:01",
+                             B_1 = "B*07:02", stringsAsFactors = FALSE))
+  out <- toSerology(geno, return = "genotype")
+
+  expect_s3_class(out, "hla_genotype")
+  expect_true(all(c("calls", "loci", "typing", "imgt_version", "provenance",
+                    "data", "locus_present") %in% names(out)))
+  expect_equal(hlaLoci(out), c("A", "B"))
+  # the appended serologic columns are not allele slots
+  expect_setequal(unique(hlaCalls(out)$locus), c("A", "B"))
+})
+
+test_that("the genotype return keeps fields the input object carried", {
+  geno <- hlaGeno(data.frame(A_1 = "A*01:01"))
+  imgtVersion(geno) <- "3.57.0"
+  expect_identical(imgtVersion(toSerology(geno, return = "genotype")),
+                   "3.57.0")
+})
+
+test_that("a third copy at a locus gets its own serologic column", {
+  geno <- hlaGeno(data.frame(DRB1_1 = "DRB1*15:01", DRB1_2 = "DRB1*03:01",
+                             DRB1_3 = "DRB1*04:01", stringsAsFactors = FALSE))
+  out <- toSerology(geno, return = "genotype")$data
+
+  expect_true("DRB1_ser_3" %in% names(out))
+  expect_identical(out$DRB1_ser_3, "DR4")
+  # the regression: anchoring the copy index on [12] mapped DRB1_3 to itself,
+  # overwriting the allele with its serologic equivalent
+  expect_identical(out$DRB1_3, "DRB1*04:01")
+})

@@ -97,9 +97,12 @@ toSerology <- function(x,
 .toSerologyGenotype <- function(geno, locus, resolve_splits, return, na_action) {
   validateHlaGeno(geno)
 
-  # Get all allele columns
+  # Get all allele columns. Uses the shared helper rather than a third,
+  # slightly different regex: the old one accepted any upper-case token and
+  # stopped at copy 2, so a DRB1_3 slot was invisible here while the mismatch
+  # and eplet functions saw it.
   df <- geno$data
-  allele_cols <- grep("^[A-Z]+[0-9]*_[12]$", names(df), value = TRUE)
+  allele_cols <- .alleleCols(df, value = TRUE)
 
   # Extract all alleles
   all_alleles <- unlist(df[, allele_cols, drop = FALSE], use.names = FALSE)
@@ -126,21 +129,30 @@ toSerology <- function(x,
   }
 
   if (return == "genotype") {
-    # Add *_ser_* columns to the data
+    # Add *_ser_* columns to the data. The copy index is any run of digits, not
+    # just 1 or 2: anchoring on [12] left a DRB1_3 column mapping to itself,
+    # which overwrote the allele with its serologic equivalent.
     new_df <- df
     for (col in allele_cols) {
-      ser_col <- sub("_([12])$", "_ser_\\1", col)
-      new_df[[ser_col]] <- serology_lookup[df[[col]]]
+      ser_col <- sub("_([0-9]+)$", "_ser_\\1", col)
+      if (identical(ser_col, col)) {
+        next
+      }
+      new_df[[ser_col]] <- unname(serology_lookup[df[[col]]])
     }
 
-    # Create new hla_genotype
-    structure(
-      list(
-        data = new_df,
-        locus_present = geno$locus_present
-      ),
-      class = "hla_genotype"
-    )
+    # Built through the one private constructor, so a field added to the class
+    # cannot be dropped here. The serologic columns are not allele slots, so
+    # .isLocusColumn() leaves them out of the derived calls table.
+    return(.newHlaGenotype(
+      data = new_df,
+      loci = geno$locus_present,
+      metadata = geno$metadata,
+      typing = geno$typing,
+      imgt_version = geno$imgt_version,
+      gl = geno$gl,
+      provenance = geno$provenance
+    ))
   }
 }
 
@@ -207,68 +219,9 @@ toSerology <- function(x,
   )
 }
 
-#' @noRd
-.parseAllele <- function(allele) {
-  allele <- trimws(allele)
+# .parseAllele() lives in R/utils.R: it is the package-wide allele parser,
+# not a serology helper, and callsSchema.R and glstring.R rely on it too.
 
-  # Handle format: A*01:01 or A*01:01:01 or A*01:01:01:01
-  if (!grepl("\\*", allele)) {
-    return(NULL)
-  }
-
-  parts <- strsplit(allele, "\\*")[[1]]
-  if (length(parts) != 2) {
-    return(NULL)
-  }
-
-  locus <- parts[1]
-  fields <- parts[2]
-
-  # Extract two-field (first two colon-separated fields)
-  field_parts <- strsplit(fields, ":")[[1]]
-  if (length(field_parts) < 1) {
-    return(NULL)
-  }
-
-  # Handle P-group notation (e.g., "01:01P")
-  if (length(field_parts) >= 2) {
-    allele_2f <- paste(field_parts[1:2], collapse = ":")
-  } else {
-    # Single field (e.g., just "01")
-    allele_2f <- field_parts[1]
-  }
-
-  # Split any trailing letters off the final field. IMGT uses "P" and "G" to mark
-  # P-group and G-group designations, and N/Q/L/S/A/C as expression suffixes; the
-  # two mean different things and must not be conflated. A final field that is all
-  # letters (e.g. the "AB" of an NMDP code "A*01:AB") is neither.
-  last <- field_parts[length(field_parts)]
-  m <- regmatches(last, regexec("^([0-9]+)([A-Za-z]*)$", last))[[1]]
-  tail_letters <- if (length(m) == 3L) m[3] else ""
-  group <- NA_character_
-  suffix <- NA_character_
-  if (nzchar(tail_letters)) {
-    if (toupper(tail_letters) %in% c("P", "G")) {
-      group <- toupper(tail_letters)
-    } else {
-      suffix <- tail_letters
-    }
-  }
-  digits <- field_parts
-  if (length(m) == 3L) {
-    digits[length(digits)] <- m[2]
-  }
-
-  list(
-    locus     = locus,
-    allele_2f = allele_2f,
-    fields    = field_parts,
-    n_fields  = length(field_parts),
-    digits    = digits,
-    suffix    = suffix,
-    group     = group
-  )
-}
 
 #' @noRd
 .getSerologyPrefix <- function(locus) {

@@ -36,43 +36,100 @@ getAlleleSequence <- function(allele_name,
   # Validate type argument
   type <- match.arg(type)
   
-  # Create memoised version if caching is enabled
   if (use_cache) {
-    if (!is.null(cache_dir)) {
-      # Use filesystem cache for persistence across sessions
-      # Create cache directory if it doesn't exist
-      if (!dir.exists(cache_dir)) {
-        dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
-      }
-      cache <- memoise::cache_filesystem(cache_dir)
-      memo_fn <- memoise::memoise(.getAlleleSequenceBase, cache = cache)
-    } else {
-      # Use in-memory cache for current session
-      memo_fn <- memoise::memoise(.getAlleleSequenceBase)
-    }
-    return(memo_fn(allele_name, type = type))
+    return(.seqMemo(cache_dir)(allele_name, type = type, use_cache = TRUE))
   }
-  
+
   # Direct call without caching
-  .getAlleleSequenceBase(allele_name, type = type)
+  .getAlleleSequenceBase(allele_name, type = type, use_cache = FALSE)
+}
+
+# ---------------------------------------------------------------------------
+# Session caches.
+#
+# memoise() returns a NEW closure with its own empty cache, so building one
+# inside the function that calls it threw the cache away on every call: the
+# documented in-memory cache cached nothing, and every allele reloaded the
+# whole IMGT set. Both the memoised wrapper and the loaded IMGT table are now
+# held in the namespace, so they survive between calls.
+# ---------------------------------------------------------------------------
+
+#' @keywords internal
+#' @noRd
+.seqMemoEnv <- new.env(parent = emptyenv())
+
+#' @keywords internal
+#' @noRd
+.imgtEnv <- new.env(parent = emptyenv())
+
+#' The memoised sequence lookup for a given cache location
+#'
+#' @param cache_dir `NULL` for the in-memory cache, else a directory for a
+#'   cache that persists across sessions.
+#' @return A memoised version of [.getAlleleSequenceBase()], built once.
+#' @keywords internal
+#' @noRd
+.seqMemo <- function(cache_dir = NULL) {
+  key <- if (is.null(cache_dir)) {
+    "<memory>"
+  } else {
+    normalizePath(cache_dir, mustWork = FALSE)
+  }
+  existing <- .seqMemoEnv[[key]]
+  if (!is.null(existing)) {
+    return(existing)
+  }
+  fn <- if (is.null(cache_dir)) {
+    memoise::memoise(.getAlleleSequenceBase)
+  } else {
+    if (!dir.exists(cache_dir)) {
+      dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
+    }
+    memoise::memoise(.getAlleleSequenceBase,
+                     cache = memoise::cache_filesystem(cache_dir))
+  }
+  assign(key, fn, envir = .seqMemoEnv)
+  fn
+}
+
+#' The IMGT sequence set for one type, loaded at most once per session
+#'
+#' @param type `"PROT"` or `"NUC"`.
+#' @param use_cache Logical; `FALSE` always refetches and stores nothing, so a
+#'   caller that has stubbed the retrieval does not leave its stub behind.
+#' @return The named sequence set as `immReferent::getIMGT()` returns it.
+#' @keywords internal
+#' @noRd
+.getIMGTSequences <- function(type, use_cache = TRUE) {
+  key <- paste0("HLA|", type)
+  if (use_cache) {
+    hit <- .imgtEnv[[key]]
+    if (!is.null(hit)) {
+      return(hit)
+    }
+  }
+  seqs <- immReferent::getIMGT(gene = "HLA", type = type,
+                               suppressMessages = TRUE)
+  if (use_cache) {
+    assign(key, seqs, envir = .imgtEnv)
+  }
+  seqs
 }
 
 #' Base function for sequence retrieval (internal)
 #' 
 #' @param allele_name HLA allele name
 #' @param type Sequence type ("PROT" or "NUC")
+#' @param use_cache Whether the session-level IMGT cache may be used
 #' @return Character string of the sequence
 #' @noRd
-.getAlleleSequenceBase <- function(allele_name, 
-                                   type = c("PROT", "NUC")) {
+.getAlleleSequenceBase <- function(allele_name,
+                                   type = c("PROT", "NUC"),
+                                   use_cache = TRUE) {
   type <- match.arg(type)
-  
-  # Get HLA sequences of specified type
-  hla_sequences <- immReferent::getIMGT(
-    gene = "HLA", 
-    type = type,  # Use the type parameter here
-    suppressMessages = TRUE
-  )
+
+  # Loaded once per session, not once per allele.
+  hla_sequences <- .getIMGTSequences(type, use_cache = use_cache)
   
   # Match on the allele field only, at field boundaries. A plain substring match
   # over the whole FASTA header also hits the accession and length fields, and
@@ -151,31 +208,38 @@ batchGetSequences <- function(alleles,
     n_cores <- max(1, parallel::detectCores() - 1)
   }
   
+  one <- function(a) {
+    # try() on both paths. mclapply already returns a try-error for a failed
+    # element while lapply propagates the error, so without this the same bad
+    # allele warned on macOS and aborted the batch on Windows -- and, below ten
+    # alleles, aborted everywhere.
+    try(getAlleleSequence(a, type = type, use_cache = use_cache,
+                          cache_dir = cache_dir), silent = TRUE)
+  }
+
+  # Load the IMGT set once in this process before forking. Children then share
+  # it copy-on-write instead of each loading its own copy.
+  if (use_cache && length(unique_alleles) > 0L) {
+    invisible(try(.getIMGTSequences(type, use_cache = TRUE), silent = TRUE))
+  }
+
   # Use parallel processing for batch retrieval (for larger batches)
   if (length(unique_alleles) > 10 && n_cores > 1 && .Platform$OS.type != "windows") {
     # Note: mclapply doesn't work on Windows, falls back to lapply
     if (verbose) message(sprintf("Using parallel processing with %d cores", n_cores))
-    
-    sequences <- parallel::mclapply(
-      unique_alleles,
-      function(a) {
-        getAlleleSequence(a, type = type, use_cache = use_cache, cache_dir = cache_dir)
-      },
-      mc.cores = n_cores
-    )
+
+    sequences <- parallel::mclapply(unique_alleles, one, mc.cores = n_cores)
   } else {
     # Sequential for small batches or Windows
     if (verbose && length(unique_alleles) > 10) {
       message("Using sequential processing")
     }
-    
-    sequences <- lapply(unique_alleles, function(a) {
-      getAlleleSequence(a, type = type, use_cache = use_cache, cache_dir = cache_dir)
-    })
+
+    sequences <- lapply(unique_alleles, one)
   }
-  
-  # Check for errors in parallel results
-  errors <- sapply(sequences, inherits, "try-error")
+
+  # Check for errors, from either path
+  errors <- vapply(sequences, inherits, logical(1), "try-error")
   if (any(errors)) {
     failed_alleles <- unique_alleles[errors]
     warning(sprintf("Failed to retrieve sequences for %d allele(s): %s",
@@ -234,11 +298,19 @@ clearSequenceCache <- function(cache_dir = NULL, type = NULL) {
       message("Cache directory does not exist")
     }
   } else {
-    # Clear in-memory cache
-    # This would need to be implemented based on your memoise setup
-    message("Note: In-memory cache clearing requires restarting R session or re-sourcing functions")
+    # The session caches are held in the namespace, so they can be emptied
+    # without restarting R.
+    n_seq <- length(ls(.seqMemoEnv))
+    n_imgt <- length(ls(.imgtEnv))
+    for (k in ls(.seqMemoEnv)) {
+      memoise::forget(.seqMemoEnv[[k]])
+    }
+    rm(list = ls(.seqMemoEnv), envir = .seqMemoEnv)
+    rm(list = ls(.imgtEnv), envir = .imgtEnv)
+    message("Cleared the in-memory sequence cache (", n_seq,
+            " memoised lookup(s), ", n_imgt, " loaded IMGT set(s))")
   }
-  
+
   invisible(NULL)
 }
 

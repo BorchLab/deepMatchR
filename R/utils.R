@@ -673,3 +673,79 @@ if (getRversion() >= "2.15.1") {
     paste0(p$locus, "*", paste(p$digits[seq_len(fields)], collapse = ":"))
   }, character(1), USE.NAMES = FALSE)
 }
+
+#' Parse an HLA allele string
+#'
+#' @description
+#' The package-wide allele parser. It was written for [toSerology()] and lived
+#' there, but `callsSchema.R`, `glstring.R` and `fromSerology.R` all depend on
+#' it, so it belongs with the other shared helpers. No alias is left behind:
+#' the name is internal and every caller resolves it in this namespace.
+#'
+#' Returns `NULL` for anything without a `*`, which is how a serologic antigen
+#' is told apart from an allele throughout the package.
+#'
+#' @keywords internal
+#' @noRd
+.parseAllele <- function(allele) {
+  allele <- trimws(allele)
+
+  # Handle format: A*01:01 or A*01:01:01 or A*01:01:01:01
+  if (!grepl("\\*", allele)) {
+    return(NULL)
+  }
+
+  parts <- strsplit(allele, "\\*")[[1]]
+  if (length(parts) != 2) {
+    return(NULL)
+  }
+
+  locus <- parts[1]
+  fields <- parts[2]
+
+  # Extract two-field (first two colon-separated fields)
+  field_parts <- strsplit(fields, ":")[[1]]
+  if (length(field_parts) < 1) {
+    return(NULL)
+  }
+
+  # Handle P-group notation (e.g., "01:01P")
+  if (length(field_parts) >= 2) {
+    allele_2f <- paste(field_parts[1:2], collapse = ":")
+  } else {
+    # Single field (e.g., just "01")
+    allele_2f <- field_parts[1]
+  }
+
+  # Split any trailing letters off the final field. IMGT uses "P" and "G" to mark
+  # P-group and G-group designations, and N/Q/L/S/A/C as expression suffixes; the
+  # two mean different things and must not be conflated. A final field that is all
+  # letters (e.g. the "AB" of an NMDP code "A*01:AB") is neither.
+  last <- field_parts[length(field_parts)]
+  m <- regmatches(last, regexec("^([0-9]+)([A-Za-z]*)$", last))[[1]]
+  tail_letters <- if (length(m) == 3L) m[3] else ""
+  group <- NA_character_
+  suffix <- NA_character_
+  if (nzchar(tail_letters)) {
+    if (toupper(tail_letters) %in% c("P", "G")) {
+      group <- toupper(tail_letters)
+    } else {
+      suffix <- tail_letters
+    }
+  }
+  digits <- field_parts
+  if (length(m) == 3L) {
+    digits[length(digits)] <- m[2]
+  }
+
+  list(
+    locus     = locus,
+    allele_2f = allele_2f,
+    fields    = field_parts,
+    n_fields  = length(field_parts),
+    digits    = digits,
+    suffix    = suffix,
+    group     = group
+  )
+}
+

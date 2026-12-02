@@ -160,3 +160,74 @@ test_that("calculateEpletLoad: input validation & error paths", {
   expect_error(calculateEpletLoad(rgeno3, dgeno3, return="pairwise", pairwise_locus = "B"),
                  "not shared")
 })
+
+# ---------------------------------------------------------------------------
+# direction. "HvG" is the default because setdiff(donor, recipient) is what
+# this function always computed, so the default must not move any number.
+# ---------------------------------------------------------------------------
+
+test_that("the default direction is HvG and reproduces the old numbers", {
+  gens <- make_eplet_genos()
+  base <- calculateEpletLoad(gens$r, gens$d)
+  expect_identical(base, calculateEpletLoad(gens$r, gens$d, direction = "HvG"))
+  expect_gt(base, 0L)
+
+  pl_base <- calculateEpletLoad(gens$r, gens$d, return = "per_locus")
+  pl_hvg  <- calculateEpletLoad(gens$r, gens$d, return = "per_locus",
+                                direction = "HvG")
+  expect_identical(pl_base, pl_hvg)
+})
+
+test_that("GvH is HvG with the roles swapped", {
+  gens <- make_eplet_genos()
+  expect_identical(
+    calculateEpletLoad(gens$r, gens$d, direction = "GvH"),
+    calculateEpletLoad(gens$d, gens$r, direction = "HvG")
+  )
+  # and the two are genuinely different here
+  expect_false(identical(
+    calculateEpletLoad(gens$r, gens$d, direction = "GvH"),
+    calculateEpletLoad(gens$r, gens$d, direction = "HvG")
+  ))
+})
+
+test_that("symmetric is the sum of the two directions, per locus and in total", {
+  gens <- make_eplet_genos()
+  hvg <- calculateEpletLoad(gens$r, gens$d, direction = "HvG")
+  gvh <- calculateEpletLoad(gens$r, gens$d, direction = "GvH")
+  sym <- calculateEpletLoad(gens$r, gens$d, direction = "symmetric")
+  expect_identical(sym, hvg + gvh)
+
+  pl <- lapply(c("HvG", "GvH", "symmetric"), function(d) {
+    x <- calculateEpletLoad(gens$r, gens$d, return = "per_locus", direction = d)
+    stats::setNames(x$eplet_load, x$locus)
+  })
+  expect_identical(pl[[3]], pl[[1]] + pl[[2]])
+  # each direction's per-locus table still sums to its own total
+  expect_identical(sum(pl[[1]]), hvg)
+  expect_identical(sum(pl[[2]]), gvh)
+  expect_identical(sum(pl[[3]]), sym)
+})
+
+test_that(".epletDiff counts the right set difference for each direction", {
+  rec <- c("a", "b", "c")
+  don <- c("b", "c", "d", "e")
+  expect_identical(.epletDiff(rec, don, "HvG"), 2L)        # d, e
+  expect_identical(.epletDiff(rec, don, "GvH"), 1L)        # a
+  expect_identical(.epletDiff(rec, don, "symmetric"), 3L)
+  expect_identical(.epletDiff(rec, rec, "symmetric"), 0L)
+  expect_error(.epletDiff(rec, don, "sideways"), "Unknown direction")
+})
+
+test_that("calculateEpletLoad dispatches on its first argument", {
+  gens <- make_eplet_genos()
+  expect_error(calculateEpletLoad(42), "needs an hla_genotype or hla_pairs object")
+  expect_error(calculateEpletLoad(list()), "got list")
+
+  pairs <- pairHLA(gens$r, gens$d, verbose = FALSE)
+  out <- calculateEpletLoad(pairs, verbose = FALSE)
+  expect_s3_class(out, "data.frame")
+  expect_identical(unique(out$metric), "eplet")
+  expect_equal(sum(out$value),
+               as.numeric(calculateEpletLoad(gens$r, gens$d, direction = "HvG")))
+})

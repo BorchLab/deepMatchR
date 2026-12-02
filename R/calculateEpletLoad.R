@@ -6,7 +6,22 @@
 #' recipient-vs-donor allele matrix for a chosen locus. Supports filtering by
 #' **evidence**, **exposition**, and **reactivity**.
 #'
-#' @param recipient_geno,donor_geno `hla_genotype` objects.
+#' @param recipient An `hla_genotype` object for the recipient, or an
+#'   `hla_pairs` object to score a whole cohort through [matchLoad()].
+#' @param donor An `hla_genotype` object for the donor. Not used when
+#'   `recipient` is an `hla_pairs` object.
+#' @param direction Which side's eplets are foreign:
+#'   \itemize{
+#'     \item `"HvG"` (default): donor eplets the recipient does not have. The
+#'       rejection-relevant direction, and what this function has always
+#'       computed.
+#'     \item `"GvH"`: recipient eplets the donor does not have, which is the
+#'       direction that matters in stem cell transplant.
+#'     \item `"symmetric"`: both, i.e. the symmetric difference of the two
+#'       eplet sets.
+#'   }
+#' @param ... Passed to the method, or to [matchLoad()] for an `hla_pairs`
+#'   object.
 #' @param loci Character vector of loci to include (e.g. `c("A","B","C")`), or
 #'   `NULL` (default) for all shared loci.
 #' @param evidence_level Character vector of evidence levels to include
@@ -18,6 +33,12 @@
 #' @param return What to return: `"total"` (default), `"per_locus"`, or `"pairwise"`.
 #' @param pairwise_locus When `return = "pairwise"`, the single locus to compute
 #'   (e.g., `"B"`). Ignored otherwise.
+#'
+#' @details
+#' `direction = "HvG"` is the default because it is what the function computed
+#' before the argument existed: `setdiff(donor_eplets, recipient_eplets)`,
+#' per locus, over the union of each side's alleles. Existing results are
+#' therefore unchanged.
 #'
 #' @return
 #' - If `return="total"`: integer total donor-specific eplet load.
@@ -51,26 +72,52 @@
 #' calculateEpletLoad(rgeno, dgeno, exposition_filter = "High")
 #' calculateEpletLoad(rgeno, dgeno, reactivity_filter = c("IgG"))
 #'
+#' # The other direction, and both at once
+#' calculateEpletLoad(rgeno, dgeno, direction = "GvH")
+#' calculateEpletLoad(rgeno, dgeno, direction = "symmetric")
+#'
 #' @importFrom data.table as.data.table setkey
 #' @export
-calculateEpletLoad <- function(recipient_geno,
-                               donor_geno,
+calculateEpletLoad <- function(recipient, ...) {
+  UseMethod("calculateEpletLoad")
+}
+
+#' @rdname calculateEpletLoad
+#' @export
+calculateEpletLoad.default <- function(recipient, ...) {
+  stop("calculateEpletLoad() needs an hla_genotype or hla_pairs object; got ",
+       class(recipient)[1], ".", call. = FALSE)
+}
+
+#' @rdname calculateEpletLoad
+#' @export
+calculateEpletLoad.hla_pairs <- function(recipient, ...) {
+  matchLoad(recipient, metric = "eplet", ...)
+}
+
+#' @rdname calculateEpletLoad
+#' @export
+calculateEpletLoad.hla_genotype <- function(recipient,
+                               donor,
                                loci = NULL,
                                evidence_level    = c("A1", "A2"),
                                exposition_filter = NULL,
                                reactivity_filter = NULL,
+                               direction = c("HvG", "GvH", "symmetric"),
                                return = c("total", "per_locus", "pairwise"),
-                               pairwise_locus = NULL) {
+                               pairwise_locus = NULL,
+                               ...) {
   return <- match.arg(return)
-  
+  direction <- match.arg(direction)
+
   # Validate genotypes
-  validateHlaGeno(recipient_geno)
-  validateHlaGeno(donor_geno)
-  .assertSingleSample(recipient_geno, "recipient_geno")
-  .assertSingleSample(donor_geno, "donor_geno")
+  validateHlaGeno(recipient)
+  validateHlaGeno(donor)
+  .assertSingleSample(recipient, "recipient")
+  .assertSingleSample(donor, "donor")
   
   # Determine loci
-  shared_loci <- intersect(recipient_geno$locus_present, donor_geno$locus_present)
+  shared_loci <- intersect(recipient$locus_present, donor$locus_present)
   if (!is.null(loci)) shared_loci <- intersect(shared_loci, loci)
   if (length(shared_loci) == 0L) stop("No shared loci between donor and recipient after filtering 'loci'.")
   
@@ -79,11 +126,11 @@ calculateEpletLoad <- function(recipient_geno,
     if (is.null(loci_vec)) return(seq_len(ncol(g$data)))
     grep(paste0("^(", paste(loci_vec, collapse = "|"), ")_"), colnames(g$data))
   }
-  r_idx <- pick_cols(recipient_geno, shared_loci)
-  d_idx <- pick_cols(donor_geno,     shared_loci)
+  r_idx <- pick_cols(recipient, shared_loci)
+  d_idx <- pick_cols(donor,     shared_loci)
   
-  r_alleles <- unlist(recipient_geno$data[1, r_idx, drop = FALSE])
-  d_alleles <- unlist(donor_geno$data[1, d_idx, drop = FALSE])
+  r_alleles <- unlist(recipient$data[1, r_idx, drop = FALSE])
+  d_alleles <- unlist(donor$data[1, d_idx, drop = FALSE])
   
   # Clean
   r_alleles <- r_alleles[!is.na(r_alleles) & nzchar(r_alleles)]
@@ -108,27 +155,21 @@ calculateEpletLoad <- function(recipient_geno,
   )
   names(eplet_sets) <- all_alleles
   
-  # Helper: donor-specific eplet count for one pair (used for pairwise matrix)
+  # Helper: directional eplet count for one pair (used for pairwise matrix)
   pair_count <- function(rec_a, don_a) {
     if (identical(rec_a, don_a)) return(0L)
-    rec_set <- eplet_sets[[rec_a]]
-    don_set <- eplet_sets[[don_a]]
-    length(setdiff(don_set, rec_set))
+    .epletDiff(eplet_sets[[rec_a]], eplet_sets[[don_a]], direction)
   }
 
- # Helper: total per locus - uses union of all recipient allele eplets vs union of all donor allele eplets
+ # Helper: total per locus, over the union of each side's alleles at that locus
   locus_total <- function(L) {
     rL <- r_alleles[grep(paste0("^", L, "_"), names(r_alleles))]
     dL <- d_alleles[grep(paste0("^", L, "_"), names(d_alleles))]
     if (length(rL) == 0L || length(dL) == 0L) return(0L)
 
-    # Union of all recipient eplets at this locus
     rec_union <- unique(unlist(eplet_sets[rL], use.names = FALSE))
-    # Union of all donor eplets at this locus
     don_union <- unique(unlist(eplet_sets[dL], use.names = FALSE))
-
-    # Count donor-specific eplets (in donor but not in recipient)
-    length(setdiff(don_union, rec_union))
+    .epletDiff(rec_union, don_union, direction)
   }
   
   if (return == "total") {
@@ -160,4 +201,29 @@ calculateEpletLoad <- function(recipient_geno,
   )
   dimnames(mat) <- list(recipient = rL, donor = dL)
   mat
+}
+
+#' Count the eplets that are foreign in a given direction
+#'
+#' @description
+#' The one place the eplet direction is applied. `"symmetric"` is the size of
+#' the symmetric difference, which is the sum of the two one-way counts because
+#' the two set differences are disjoint by construction.
+#'
+#' @param rec_set,don_set Character vectors of eplet names.
+#' @param direction `"HvG"`, `"GvH"` or `"symmetric"`.
+#'
+#' @return A length-1 integer.
+#' @keywords internal
+#' @noRd
+.epletDiff <- function(rec_set, don_set, direction) {
+  n <- switch(
+    direction,
+    HvG = length(setdiff(don_set, rec_set)),
+    GvH = length(setdiff(rec_set, don_set)),
+    symmetric = length(setdiff(don_set, rec_set)) +
+      length(setdiff(rec_set, don_set)),
+    stop("Unknown direction '", direction, "'.", call. = FALSE)
+  )
+  as.integer(n)
 }

@@ -2,21 +2,39 @@
 % Please edit documentation in R/calculateEpletLoad.R
 \name{calculateEpletLoad}
 \alias{calculateEpletLoad}
+\alias{calculateEpletLoad.default}
+\alias{calculateEpletLoad.hla_pairs}
+\alias{calculateEpletLoad.hla_genotype}
 \title{Calculate Eplet Load Between Donor and Recipient Genotypes}
 \usage{
-calculateEpletLoad(
-  recipient_geno,
-  donor_geno,
+calculateEpletLoad(recipient, ...)
+
+\method{calculateEpletLoad}{default}(recipient, ...)
+
+\method{calculateEpletLoad}{hla_pairs}(recipient, ...)
+
+\method{calculateEpletLoad}{hla_genotype}(
+  recipient,
+  donor,
   loci = NULL,
   evidence_level = c("A1", "A2"),
   exposition_filter = NULL,
   reactivity_filter = NULL,
+  direction = c("HvG", "GvH", "symmetric"),
   return = c("total", "per_locus", "pairwise"),
-  pairwise_locus = NULL
+  pairwise_locus = NULL,
+  ...
 )
 }
 \arguments{
-\item{recipient_geno, donor_geno}{`hla_genotype` objects.}
+\item{recipient}{An `hla_genotype` object for the recipient, or an
+`hla_pairs` object to score a whole cohort through [matchLoad()].}
+
+\item{...}{Passed to the method, or to [matchLoad()] for an `hla_pairs`
+object.}
+
+\item{donor}{An `hla_genotype` object for the donor. Not used when
+`recipient` is an `hla_pairs` object.}
 
 \item{loci}{Character vector of loci to include (e.g. `c("A","B","C")`), or
 `NULL` (default) for all shared loci.}
@@ -29,6 +47,17 @@ calculateEpletLoad(
 
 \item{reactivity_filter}{Character vector of reactivity classes to include;
 `NULL` for no filter.}
+
+\item{direction}{Which side's eplets are foreign:
+\itemize{
+  \item `"HvG"` (default): donor eplets the recipient does not have. The
+    rejection-relevant direction, and what this function has always
+    computed.
+  \item `"GvH"`: recipient eplets the donor does not have, which is the
+    direction that matters in stem cell transplant.
+  \item `"symmetric"`: both, i.e. the symmetric difference of the two
+    eplet sets.
+}}
 
 \item{return}{What to return: `"total"` (default), `"per_locus"`, or `"pairwise"`.}
 
@@ -46,6 +75,12 @@ Aggregates **donor-specific eplets** (present in donor, absent in recipient)
 over loci. Can return a single total, a per-locus summary, or a pairwise
 recipient-vs-donor allele matrix for a chosen locus. Supports filtering by
 **evidence**, **exposition**, and **reactivity**.
+}
+\details{
+`direction = "HvG"` is the default because it is what the function computed
+before the argument existed: `setdiff(donor_eplets, recipient_eplets)`,
+per locus, over the union of each side's alleles. Existing results are
+therefore unchanged.
 }
 \examples{
 # Dummy genotypes
@@ -72,5 +107,9 @@ mB
 # Apply additional filters
 calculateEpletLoad(rgeno, dgeno, exposition_filter = "High")
 calculateEpletLoad(rgeno, dgeno, reactivity_filter = c("IgG"))
+
+# The other direction, and both at once
+calculateEpletLoad(rgeno, dgeno, direction = "GvH")
+calculateEpletLoad(rgeno, dgeno, direction = "symmetric")
 
 }

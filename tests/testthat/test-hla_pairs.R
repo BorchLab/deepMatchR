@@ -295,9 +295,9 @@ test_that("metric = 'aa' passes the directional sets to the mismatch function", 
   p <- pairHLA(rec_geno(), don_geno(), verbose = FALSE)
   seen <- NULL
   testthat::with_mocked_bindings(
-    calculateMismatchLoad = function(recipient_geno, donor_geno, loci = NULL,
+    calculateMismatchLoad = function(recipient, donor, loci = NULL,
                                      return = "total", ...) {
-      seen <<- hlaCalls(donor_geno)$allele
+      seen <<- hlaCalls(donor)$allele
       data.frame(locus = c("A", "B"), mismatch_load = c(3L, 5L))
     },
     {
@@ -313,9 +313,9 @@ test_that("symmetric 'aa' is unrestricted, which is that function's own definiti
   p <- pairHLA(rec_geno(), don_geno(), verbose = FALSE)
   seen <- NULL
   testthat::with_mocked_bindings(
-    calculateMismatchLoad = function(recipient_geno, donor_geno, loci = NULL,
+    calculateMismatchLoad = function(recipient, donor, loci = NULL,
                                      return = "total", ...) {
-      seen <<- hlaCalls(donor_geno)$allele
+      seen <<- hlaCalls(donor)$allele
       0L
     },
     {
@@ -331,7 +331,7 @@ test_that("one unscorable pair warns and yields NA without stopping the run", {
                verbose = FALSE)
   calls <- 0L
   testthat::with_mocked_bindings(
-    calculateEpletLoad = function(recipient_geno, donor_geno, ...) {
+    calculateEpletLoad = function(recipient, donor, ...) {
       calls <<- calls + 1L
       if (calls == 1L) stop("no shared loci")
       7L

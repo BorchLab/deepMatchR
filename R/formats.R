@@ -8,12 +8,13 @@
 #   detect(x) -> numeric score in [0, 1]   how well x looks like this format
 #   parse(x, colmap) -> calls data.table   normalized to the long schema
 #
-# Four formats ship with the package, all of them zero-dependency:
+# Five formats ship with the package, four of them zero-dependency:
 #
 #   "wide"      <locus>_<copy> columns, the shape hlaGeno() already accepts
 #   "long"      one row per call, with locus / allele columns
 #   "glstring"  the ASHI / IHIWS GL String standard
 #   "serology"  legacy serologic archives with A1/A2/B1/B2 style columns
+#   "hml"       the NMDP XML container; needs xml2, which is in Suggests
 #
 # registerHLAFormat() lets a site add its own export without waiting for a
 # package release, which is worth more than a drawer of half-tested vendor
@@ -606,6 +607,10 @@ detectHLAFormat <- function(input, verbose = TRUE) {
   registerHLAFormat(
     "serology", .detectSerology, .parseSerology, overwrite = TRUE,
     description = "Legacy serologic archive with A1/A2/B1/B2 style columns"
+  )
+  registerHLAFormat(
+    "hml", .detectHML, .parseHML, overwrite = TRUE,
+    description = "HML, the NMDP XML container (needs the xml2 package)"
   )
   invisible(NULL)
 }

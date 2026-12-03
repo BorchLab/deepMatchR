@@ -5,8 +5,9 @@
 #'
 #' @param x Character vector of HLA alleles OR an \code{hla_genotype} object.
 #' @param locus Optional character. Override locus detection for ambiguous cases.
-#' @param resolve_splits Logical. If TRUE (default), attempts to infer split antigens
-#'   from broad antigens (e.g., DR2 -> DR15 or DR16 based on the allele).
+#' @param resolve_splits Deprecated and ignored. It never had an effect: the
+#'   WMDA assignment is already the split antigen wherever WMDA determines one.
+#'   See Details. Passing it warns once.
 #' @param return Character. Output format:
 #'   \itemize{
 #'     \item \code{"serology"} (default): Returns character vector of serology strings
@@ -18,6 +19,14 @@
 #'     \item \code{"NA"} (default): Return NA for unknown alleles
 #'     \item \code{"warn"}: Return NA and issue a warning
 #'     \item \code{"error"}: Stop with an error
+#'   }
+#' @param level Character. Which level of the serological hierarchy to report:
+#'   \itemize{
+#'     \item \code{"as_assigned"} (default): WMDA's own assignment, which is
+#'       the split antigen wherever WMDA determines one
+#'     \item \code{"broad"}: roll a split up to its broad antigen
+#'       (e.g. DR15 -> DR2, B51 -> B5), leaving antigens that are not splits
+#'       of anything untouched
 #'   }
 #'
 #' @return Depends on \code{return} parameter. See above.
@@ -32,8 +41,23 @@
 #'   \item Expert assignments
 #' }
 #'
-#' When \code{resolve_splits = TRUE}, broad antigens like DR2 are resolved to their
-#' split antigens (DR15 or DR16) based on the specific allele.
+#' \strong{Splits and broads.} \code{rel_dna_ser.txt} already assigns the
+#' split antigen wherever WMDA determines one: \code{DRB1*15:01} maps to DR15,
+#' not to DR2. So there is nothing for a broad-to-split step to do, which is
+#' why \code{resolve_splits} is deprecated -- in the shipped tables it was
+#' provably a no-op, because the lookup it searched is unique by allele and
+#' already held the split.
+#'
+#' About 10\% of alleles do come back with a broad-level antigen -- A9, A10,
+#' A19, A28, B5, B12, B14, B15, B16, B17, B21, B22, B40, B70, Cw3, DQ1, DQ3,
+#' DR2, DR3 and DR6 all appear. That is WMDA declining to commit to a split
+#' for that allele, not a gap this package can fill: inferring one from the
+#' allele family number would be a guess dressed as a lookup. Such an antigen
+#' is reported as WMDA states it.
+#'
+#' \code{level = "broad"} goes the other way, which the data does support:
+#' every split has exactly one broad, so DR15 rolls up to DR2 and B51 to B5.
+#' That is the level historical PRA records and older archives are written at.
 #'
 #' P-group notation (e.g., "A*01:01P") is automatically resolved to the reference allele.
 #'
@@ -61,14 +85,22 @@ toSerology <- function(x,
                        locus = NULL,
                        resolve_splits = TRUE,
                        return = c("serology", "genotype", "data.frame"),
-                       na_action = c("NA", "warn", "error")) {
+                       na_action = c("NA", "warn", "error"),
+                       level = c("as_assigned", "broad")) {
 
   return <- match.arg(return)
   na_action <- match.arg(na_action)
+  level <- match.arg(level)
+  if (!missing(resolve_splits)) {
+    warning("'resolve_splits' is deprecated and ignored: the WMDA assignment ",
+            "is already the split antigen wherever WMDA determines one. Use ",
+            "level = \"broad\" to roll a split up to its broad instead.",
+            call. = FALSE)
+  }
 
   # Handle hla_genotype input
   if (inherits(x, "hla_genotype")) {
-    return(.toSerologyGenotype(x, locus, resolve_splits, return, na_action))
+    return(.toSerologyGenotype(x, locus, level, return, na_action))
   }
 
   # Validate character input
@@ -81,7 +113,7 @@ toSerology <- function(x,
 
   # Process each allele
   results <- lapply(x, function(allele) {
-    .convertSingleAllele(allele, locus, resolve_splits, na_action, wmda_data)
+    .convertSingleAllele(allele, locus, level, na_action, wmda_data)
   })
 
   results_df <- data.table::rbindlist(results)
@@ -94,7 +126,7 @@ toSerology <- function(x,
 }
 
 #' @noRd
-.toSerologyGenotype <- function(geno, locus, resolve_splits, return, na_action) {
+.toSerologyGenotype <- function(geno, locus, level, return, na_action) {
   validateHlaGeno(geno)
 
   # Get all allele columns. Uses the shared helper rather than a third,
@@ -112,7 +144,7 @@ toSerology <- function(x,
   # Convert all unique alleles
   wmda_data <- .loadWmdaData()
   conversion_list <- lapply(unique_alleles, function(allele) {
-    .convertSingleAllele(allele, locus, resolve_splits, na_action, wmda_data)
+    .convertSingleAllele(allele, locus, level, na_action, wmda_data)
   })
   conversion_df <- data.table::rbindlist(conversion_list)
 
@@ -157,7 +189,7 @@ toSerology <- function(x,
 }
 
 #' @noRd
-.convertSingleAllele <- function(allele, locus_override, resolve_splits, na_action, wmda_data) {
+.convertSingleAllele <- function(allele, locus_override, level, na_action, wmda_data) {
   # Handle NA/empty
   if (is.na(allele) || !nzchar(trimws(allele))) {
     return(data.table::data.table(
@@ -201,9 +233,10 @@ toSerology <- function(x,
     return(.handleUnknown(allele, na_action, paste0("No serology mapping for ", allele_locus, "*", allele_2f)))
   }
 
-  # Resolve splits if requested
-  if (resolve_splits) {
-    serology <- .resolveBroadToSplit(allele_locus, allele_2f, serology, wmda_data)
+  # Roll a split up to its broad if that is the level asked for. There is no
+  # step in the other direction: see the Details of toSerology().
+  if (identical(level, "broad")) {
+    serology <- .rollUpToBroad(allele_locus, serology, wmda_data)
   }
 
   # Get serology prefix for full name
@@ -294,40 +327,26 @@ toSerology <- function(x,
 }
 
 #' @noRd
-.resolveBroadToSplit <- function(input_locus, allele_2f_input, serology_input, wmda_data) {
-  # Get the serology locus prefix
+.rollUpToBroad <- function(input_locus, serology_input, wmda_data) {
   ser_locus <- .getSerologyPrefix(input_locus)
-
-  # Check if this serology is a broad antigen
   splits_db <- wmda_data$splits
-  # Use data.table's native column reference in i
-  matches <- splits_db[locus == ser_locus & broad == serology_input, ]
-
-  if (nrow(matches) == 0 || is.na(matches[["splits"]][1])) {
+  # splits_db is one row per broad, with the broad's splits joined by "/".
+  # Going split -> broad means scanning that column, which is a few hundred
+  # rows and the only direction the table supports: a split belongs to
+  # exactly one broad, while a broad has several splits.
+  rows <- splits_db[splits_db[["locus"]] == ser_locus &
+                      !is.na(splits_db[["splits"]]), ]
+  if (nrow(rows) == 0L) {
     return(serology_input)
   }
-
-  # Parse the available splits. Both the bundled deepMatchR_wmda_splits table
-  # and .parseSerSer()'s output join them with "/", as rel_ser_ser.txt does.
-  available_splits <- trimws(strsplit(matches[["splits"]][1], "/", fixed = TRUE)[[1]])
-  available_splits <- available_splits[nzchar(available_splits)]
-
-  # Try to determine which split based on allele
-  # Look up each split's allele patterns in serology database
-  serology_db <- wmda_data$serology
-  locus_key <- paste0(input_locus, "*")
-
-  for (split in available_splits) {
-    # Find alleles that map to this split
-    split_matches <- serology_db[locus == locus_key & serology == split, ]
-    split_alleles <- split_matches[["allele_2f"]]
-
-    if (allele_2f_input %in% split_alleles) {
-      return(split)
+  for (i in seq_len(nrow(rows))) {
+    members <- trimws(strsplit(rows[["splits"]][i], "/", fixed = TRUE)[[1L]])
+    if (serology_input %in% members[nzchar(members)]) {
+      return(rows[["broad"]][i])
     }
   }
-
-  # Could not determine split, return original serology
+  # Not a split of anything: an antigen that stands on its own, or already a
+  # broad. Either way it is already at the level asked for.
   serology_input
 }
 

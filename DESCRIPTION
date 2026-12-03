@@ -47,7 +47,8 @@ Suggests:
 	survival,
 	testthat (>= 3.0.0),
 	treemapify,
-	withr
+	withr,
+	xml2
 SystemRequirements: Python (optional, via basilisk; only for the
     mhcnuggets backend)
 VignetteBuilder: knitr

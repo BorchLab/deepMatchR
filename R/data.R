@@ -154,8 +154,8 @@
 #' WMDA Broad-to-Split Antigen Relationships
 #'
 #' A lookup table mapping broad serological antigens to their split antigens
-#' based on WMDA nomenclature. Used internally by \code{\link{toSerology}}
-#' when \code{resolve_splits = TRUE}.
+#' based on WMDA nomenclature. Used by \code{\link{toSerology}} with
+#' \code{level = "broad"} to roll a split up to its broad.
 #'
 #' @format A data.table with the following columns:
 #' \describe{
@@ -256,3 +256,117 @@
 #' @seealso \code{\link{dpb1TCE}}
 #' @keywords datasets HLA DPB1 TCE
 "deepMatchR_dpb1_tce"
+
+
+#' WMDA P-Group and G-Group Membership
+#'
+#' Allele-level membership of the IPD-IMGT/HLA P-groups and G-groups, parsed
+#' from `hla_nom_p.txt` and `hla_nom_g.txt`. A P-group is a set of alleles with
+#' identical protein sequences across the antigen recognition site; a G-group is
+#' a set with identical nucleotide sequences across the exons encoding it.
+#'
+#' @format A data.table with the following columns:
+#' \describe{
+#'   \item{locus}{`character`. HLA locus without the asterisk, e.g. `"A"`,
+#'     `"DRB1"`.}
+#'   \item{allele}{`character`. Member allele, without the locus prefix, at the
+#'     resolution the nomenclature file states, e.g. `"01:01:01:01"`.}
+#'   \item{group}{`character`. Group designation without the locus prefix, e.g.
+#'     `"01:01:01G"`.}
+#'   \item{type}{`character`. `"P"` or `"G"`.}
+#' }
+#'
+#' @details
+#' Only alleles that belong to a named group have rows. An allele whose protein
+#' (or ARS nucleotide sequence) is unique to it has no group and so no row,
+#' which is why \code{\link{toPGroup}} reports `n_candidates` 0 rather than
+#' inventing a single-member group name.
+#'
+#' A group name is unique only within a locus: `"01:01:01G"` names a group at
+#' `A*` and a different one at `B*`, so the key is `(locus, allele, type)`.
+#'
+#' `attr(, "imgt_version")` records the IPD-IMGT/HLA release the table was
+#' built from.
+#'
+#' @source `hla_nom_p.txt` and `hla_nom_g.txt` from the IPD-IMGT/HLA GitHub
+#'   repository (\url{https://github.com/ANHIG/IMGTHLA/tree/Latest/wmda}),
+#'   built by `data-raw/build-nomenclature.R`.
+#'
+#' @usage data(deepMatchR_wmda_groups)
+#' @seealso \code{\link{toPGroup}}, \code{\link{toGGroup}},
+#'   \code{\link{deepMatchR_wmda_alleles}}
+#' @keywords datasets HLA WMDA P-group G-group
+"deepMatchR_wmda_groups"
+
+
+#' Current IPD-IMGT/HLA Allele Names
+#'
+#' Every allele name IPD-IMGT/HLA currently recognises, with the date it was
+#' assigned. Backs the `current` and `low_resolution` verdicts of
+#' \code{\link{validateAllele}}.
+#'
+#' @format A data.table with the following columns:
+#' \describe{
+#'   \item{locus}{`character`. HLA locus without the asterisk.}
+#'   \item{allele}{`character`. Allele name without the locus prefix, at full
+#'     resolution, e.g. `"01:01:01:01"`.}
+#'   \item{assigned}{`character`. Date the name was assigned, `YYYYMMDD`.}
+#' }
+#'
+#' @details
+#' Serological specificities also appear in `hla_nom.txt` and are excluded
+#' here: they are antigen names, not allele names, and
+#' \code{\link{toSerology}} is the route to those.
+#'
+#' `attr(, "imgt_version")` records the release. A name absent from this table
+#' is not necessarily invalid -- it may postdate the snapshot -- which is why
+#' \code{\link{validateAllele}} reports the release it checked against and
+#' \code{\link{updateWmdaData}} can refresh it.
+#'
+#' @source `hla_nom.txt` from the IPD-IMGT/HLA GitHub repository
+#'   (\url{https://github.com/ANHIG/IMGTHLA/tree/Latest/wmda}), built by
+#'   `data-raw/build-nomenclature.R`.
+#'
+#' @usage data(deepMatchR_wmda_alleles)
+#' @seealso \code{\link{validateAllele}},
+#'   \code{\link{deepMatchR_wmda_deleted}}
+#' @keywords datasets HLA WMDA nomenclature
+"deepMatchR_wmda_alleles"
+
+
+#' Withdrawn IPD-IMGT/HLA Allele Names
+#'
+#' Allele names IPD-IMGT/HLA has withdrawn, with the replacement name where one
+#' was issued and the committee's stated reason. Backs the `deleted` verdict of
+#' \code{\link{validateAllele}}.
+#'
+#' @format A data.table with the following columns:
+#' \describe{
+#'   \item{locus}{`character`. HLA locus without the asterisk.}
+#'   \item{allele}{`character`. The withdrawn name, without the locus prefix.}
+#'   \item{assigned}{`character`. Date the name was assigned, `YYYYMMDD`.}
+#'   \item{deleted}{`character`. Date the name was withdrawn, `YYYYMMDD`.}
+#'   \item{replaced_by}{`character`. The name that supersedes it, or `NA`.}
+#'   \item{reason}{`character`. IMGT's description of the change, e.g.
+#'     `"Sequence renamed"`, `"Never assigned"`.}
+#' }
+#'
+#' @details
+#' A withdrawn name with no replacement was reserved and released without ever
+#' naming a sequence -- `reason` is then `"Never assigned"` or
+#' `"Assigned in error"`. That is a different state from a renamed allele, and
+#' the two are distinguished rather than both reported as unknown.
+#'
+#' Old typings are long-lived: a name withdrawn in 2001 can still be the only
+#' record of a donor typed that year, so the replacement is often the only way
+#' to bring an archive forward.
+#'
+#' @source `hla_nom.txt` from the IPD-IMGT/HLA GitHub repository
+#'   (\url{https://github.com/ANHIG/IMGTHLA/tree/Latest/wmda}), built by
+#'   `data-raw/build-nomenclature.R`.
+#'
+#' @usage data(deepMatchR_wmda_deleted)
+#' @seealso \code{\link{validateAllele}},
+#'   \code{\link{deepMatchR_wmda_alleles}}
+#' @keywords datasets HLA WMDA nomenclature
+"deepMatchR_wmda_deleted"

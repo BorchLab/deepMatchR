@@ -133,6 +133,60 @@ rgeno <- hlaGeno(recipient)
 dgeno <- hlaGeno(donor)
 ```
 
+## Reading Other Formats
+
+`loadHLA()` reads typing files and scores the format rather than guessing at
+it. Five formats ship:
+
+```{r formats}
+hlaFormats()
+```
+
+`"glstring"` is the ASHI/IHIWS standard and `"hml"` is the NMDP's XML
+container, which carries GL Strings inside it. `registerHLAFormat()` adds a
+site's own export without waiting for a package release, which is worth more
+than a drawer of half-tested vendor readers for formats that have no published
+specification.
+
+## Allele Names
+
+Names arrive at mixed depths, under retired designations, and as codes.
+
+`hlaResolution()` changes a name's depth. The expression suffix goes with the
+fields that carried it, since the suffix qualifies the full name:
+
+```{r nomenclature-resolution}
+hlaResolution(c("A*01:01:01:01", "A*01:01:01:02N", "B*07:02"), fields = 2)
+```
+
+`validateAllele()` says whether IMGT still recognises a name, and what
+replaced it when it does not:
+
+```{r nomenclature-validate}
+validateAllele(c("A*01:01:01:01", "A*01:01", "A*01:34N", "A*01:AB"),
+               verbose = FALSE)
+```
+
+`low_resolution` is not a complaint -- it is how most laboratories report, and
+`n_alleles` counts how many current alleles the name covers. A `deleted` name
+carries the committee's own account of what happened.
+
+`toPGroup()` and `toGGroup()` map a name onto IMGT's two equivalence classes.
+They need different resolutions, and that is a fact about the nomenclature
+rather than a limitation here: a two-field name fixes the protein, so it fixes
+the P-group, but synonymous variation splits one protein across several
+G-groups.
+
+```{r nomenclature-groups}
+toPGroup(c("A*01:01", "B*07:02"), verbose = FALSE)
+toGGroup(c("A*01:01:01:01", "C*07:01"), verbose = FALSE)
+```
+
+`C*07:01` covers eight G-groups, so `toGGroup()` reports the count and returns
+no group rather than picking one. `expandMAC()` resolves NMDP multiple-allele
+codes once `updateMACData()` has cached the registry; the registry is a 50 MB
+download published under NMDP's own terms, so it is not bundled.
+
 ## Simulated Cohorts
 
 When you need example data rather than your own typing -- for a test, a

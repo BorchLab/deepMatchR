@@ -9,7 +9,8 @@ toSerology(
   locus = NULL,
   resolve_splits = TRUE,
   return = c("serology", "genotype", "data.frame"),
-  na_action = c("NA", "warn", "error")
+  na_action = c("NA", "warn", "error"),
+  level = c("as_assigned", "broad")
 )
 }
 \arguments{
@@ -17,8 +18,9 @@ toSerology(
 
 \item{locus}{Optional character. Override locus detection for ambiguous cases.}
 
-\item{resolve_splits}{Logical. If TRUE (default), attempts to infer split antigens
-from broad antigens (e.g., DR2 -> DR15 or DR16 based on the allele).}
+\item{resolve_splits}{Deprecated and ignored. It never had an effect: the
+WMDA assignment is already the split antigen wherever WMDA determines one.
+See Details. Passing it warns once.}
 
 \item{return}{Character. Output format:
 \itemize{
@@ -32,6 +34,15 @@ from broad antigens (e.g., DR2 -> DR15 or DR16 based on the allele).}
   \item \code{"NA"} (default): Return NA for unknown alleles
   \item \code{"warn"}: Return NA and issue a warning
   \item \code{"error"}: Stop with an error
+}}
+
+\item{level}{Character. Which level of the serological hierarchy to report:
+\itemize{
+  \item \code{"as_assigned"} (default): WMDA's own assignment, which is
+    the split antigen wherever WMDA determines one
+  \item \code{"broad"}: roll a split up to its broad antigen
+    (e.g. DR15 -> DR2, B51 -> B5), leaving antigens that are not splits
+    of anything untouched
 }}
 }
 \value{
@@ -51,8 +62,23 @@ to map HLA alleles to their serological equivalents. The mapping considers:
   \item Expert assignments
 }
 
-When \code{resolve_splits = TRUE}, broad antigens like DR2 are resolved to their
-split antigens (DR15 or DR16) based on the specific allele.
+\strong{Splits and broads.} \code{rel_dna_ser.txt} already assigns the
+split antigen wherever WMDA determines one: \code{DRB1*15:01} maps to DR15,
+not to DR2. So there is nothing for a broad-to-split step to do, which is
+why \code{resolve_splits} is deprecated -- in the shipped tables it was
+provably a no-op, because the lookup it searched is unique by allele and
+already held the split.
+
+About 10\% of alleles do come back with a broad-level antigen -- A9, A10,
+A19, A28, B5, B12, B14, B15, B16, B17, B21, B22, B40, B70, Cw3, DQ1, DQ3,
+DR2, DR3 and DR6 all appear. That is WMDA declining to commit to a split
+for that allele, not a gap this package can fill: inferring one from the
+allele family number would be a guess dressed as a lookup. Such an antigen
+is reported as WMDA states it.
+
+\code{level = "broad"} goes the other way, which the data does support:
+every split has exactly one broad, so DR15 rolls up to DR2 and B51 to B5.
+That is the level historical PRA records and older archives are written at.
 
 P-group notation (e.g., "A*01:01P") is automatically resolved to the reference allele.
 }

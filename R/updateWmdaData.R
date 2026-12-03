@@ -99,6 +99,20 @@ updateWmdaData <- function(version = "Latest",
     nom_p_lines <- .downloadWmdaFile("hla_nom_p.txt", base_url)
     pgroups_dt <- .parseNomP(nom_p_lines)
 
+    # Download hla_nom_g.txt
+    if (verbose) message("  Downloading hla_nom_g.txt...")
+    nom_g_lines <- .downloadWmdaFile("hla_nom_g.txt", base_url)
+
+    # Download hla_nom.txt
+    if (verbose) message("  Downloading hla_nom.txt...")
+    nom_lines <- .downloadWmdaFile("hla_nom.txt", base_url)
+
+    groups_dt <- data.table::rbindlist(list(
+      .parseNomGroups(nom_p_lines, "P"),
+      .parseNomGroups(nom_g_lines, "G")
+    ))
+    history <- .parseHlaNom(nom_lines)
+
     # Set keys for fast lookup
     data.table::setkey(serology_dt, locus, allele_2f)
     data.table::setkey(splits_dt, locus, broad)
@@ -112,12 +126,37 @@ updateWmdaData <- function(version = "Latest",
       pgroups = pgroups_dt
     )
     saveRDS(wmda_data, cache_file)
+
+    # The nomenclature tables go in a cache of their own. A cache written by
+    # an earlier version of this package has no nomenclature tables in it, and
+    # .loadWmdaData() errors when any of its three are missing: keeping the
+    # two apart means an old cache keeps serving serology instead of becoming
+    # unreadable.
+    alleles_dt <- history[is.na(get("deleted")), list(locus = get("locus"),
+                                                     allele = get("allele"),
+                                                     assigned = get("assigned"))]
+    deleted_dt <- history[!is.na(get("deleted"))]
+    for (dt in list(groups_dt, alleles_dt, deleted_dt)) {
+      data.table::setattr(dt, "imgt_version", version)
+      data.table::setattr(dt, "source_date", as.character(Sys.Date()))
+    }
+    data.table::setkeyv(groups_dt, c("locus", "allele", "type"))
+    data.table::setkeyv(alleles_dt, c("locus", "allele"))
+    data.table::setkeyv(deleted_dt, c("locus", "allele"))
+    saveRDS(list(groups = groups_dt, alleles = alleles_dt,
+                 deleted = deleted_dt),
+            file.path(cache_dir, "nomenclature_cache.rds"))
+    .resetNomenclatureCache()
+
     writeLines(version, version_file)
 
     if (verbose) {
       message("Done! Cached ", nrow(serology_dt), " serology mappings, ",
               nrow(splits_dt), " split mappings, ",
-              nrow(pgroups_dt), " P-groups")
+              nrow(pgroups_dt), " P-groups, ",
+              nrow(groups_dt), " group memberships, ",
+              nrow(alleles_dt), " current and ",
+              nrow(deleted_dt), " withdrawn allele names")
       message("Cache location: ", cache_dir)
     }
 
@@ -394,4 +433,83 @@ clearWmdaCache <- function(cache_dir = NULL, verbose = TRUE) {
   }
 
   invisible(removed)
+}
+
+
+#' Parse hla_nom_p.txt or hla_nom_g.txt into allele-level membership
+#'
+#' @description
+#' Both files share one layout: locus, a `/`-separated member list, and the
+#' group name.
+#'
+#' ```
+#' A*;01:01:01:01/01:01:01:02N/.../01:01:533;01:01:01G
+#' A*;01:01:02;
+#' ```
+#'
+#' A row whose third field is empty is an allele that belongs to no group and
+#' is dropped: "no group" is the absence of a row, not a group named `""`.
+#'
+#' @param lines Lines of the file, comments included.
+#' @param type `"P"` or `"G"`.
+#' @return A data.table of `locus`, `allele`, `group`, `type`.
+#' @keywords internal
+#' @noRd
+.parseNomGroups <- function(lines, type) {
+  lines <- lines[!startsWith(lines, "#") & nzchar(trimws(lines))]
+  rows <- strsplit(lines, ";", fixed = TRUE)
+  locus <- vapply(rows, function(x) x[1L], character(1))
+  members <- vapply(rows, function(x) if (length(x) >= 2L) x[2L] else "",
+                    character(1))
+  group <- vapply(rows, function(x) if (length(x) >= 3L) x[3L] else "",
+                  character(1))
+  keep <- which(nzchar(group))
+  if (length(keep) == 0L) {
+    return(data.table::data.table(locus = character(0), allele = character(0),
+                                  group = character(0), type = character(0)))
+  }
+  out <- data.table::rbindlist(lapply(keep, function(i) {
+    m <- strsplit(members[i], "/", fixed = TRUE)[[1L]]
+    data.table::data.table(locus = sub("[*]$", "", locus[i]), allele = m,
+                           group = group[i], type = type)
+  }))
+  out
+}
+
+
+#' Parse hla_nom.txt into the allele history
+#'
+#' @description
+#' The layout is `Locus;Allele;DateAssigned;DateDeleted;ReplacedBy;Reason`. A
+#' row with a deletion date is a name that is no longer valid.
+#'
+#' Rows whose locus field carries no asterisk are serological specificities,
+#' not allele names -- `A;1;19680101` is the antigen A1 -- and are dropped,
+#' since [validateAllele()] is about allele names and [toSerology()] is the
+#' route to antigens.
+#'
+#' @param lines Lines of the file, comments included.
+#' @return A data.table of `locus`, `allele`, `assigned`, `deleted`,
+#'   `replaced_by`, `reason`.
+#' @keywords internal
+#' @noRd
+.parseHlaNom <- function(lines) {
+  lines <- lines[!startsWith(lines, "#") & nzchar(trimws(lines))]
+  rows <- strsplit(lines, ";", fixed = TRUE)
+  field <- function(i) {
+    v <- vapply(rows, function(x) if (length(x) >= i) x[i] else "",
+                character(1))
+    v[!nzchar(v)] <- NA_character_
+    v
+  }
+  raw_locus <- field(1L)
+  out <- data.table::data.table(
+    locus       = sub("[*]$", "", raw_locus),
+    allele      = field(2L),
+    assigned    = field(3L),
+    deleted     = field(4L),
+    replaced_by = field(5L),
+    reason      = field(6L)
+  )
+  out[!is.na(raw_locus) & grepl("[*]$", raw_locus) & !is.na(out$allele)]
 }

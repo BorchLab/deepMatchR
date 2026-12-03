@@ -334,17 +334,77 @@ test_that("updateWmdaData handles specific version strings", {
     "up to date"
   )
 
-  # Request different version - should attempt download
-  result <- tryCatch({
-    updateWmdaData(version = "3.55.0", cache_dir = temp_dir, verbose = FALSE)
-    "completed"
-  }, error = function(e) {
-    "network_error"
-  })
-
-  expect_true(result %in% c("completed", "network_error"))
-
   unlink(temp_dir, recursive = TRUE)
+})
+
+test_that("a different version triggers the download and rewrites the cache", {
+  # This used to make a live request for release 3.55.0 and assert only that
+  # the result was either success or failure, which is true of every possible
+  # outcome. It cost a network round trip per suite run and warned about a
+  # 404. .downloadWmdaFile() is mocked instead, so the branch is actually
+  # tested: a version that differs from the cached one must re-download every
+  # file, rewrite the cache, and record the new version.
+  temp_dir <- withr::local_tempdir()
+  cache_file <- file.path(temp_dir, "wmda_cache.rds")
+  version_file <- file.path(temp_dir, "wmda_version.txt")
+  saveRDS(list(
+    serology = data.table::data.table(locus = "OLD*", allele_2f = "01:01",
+                                      serology = "1"),
+    splits = data.table::data.table(locus = "A", broad = "9", splits = "23"),
+    pgroups = data.table::data.table(locus = "A", p_group = "01:01P",
+                                     reference_2f = "01:01")
+  ), cache_file)
+  writeLines("3.54.0", version_file)
+
+  asked <- character(0)
+  fake <- function(filename, base_url) {
+    asked <<- c(asked, filename)
+    switch(
+      filename,
+      "rel_ser_ser.txt" = c("A;9;23;23", "A;9;24;24"),
+      "rel_dna_ser.txt" = c("A*;01:01:01:01;1;;;", "A*;23:01:01:01;23;;;"),
+      "hla_nom_p.txt"   = c("A*;01:01:01:01/01:01:01:02;01:01P"),
+      "hla_nom_g.txt"   = c("A*;01:01:01:01/01:01:01:02;01:01:01G"),
+      "hla_nom.txt"     = c("A;1;19680101;;;",
+                            "A*;01:01:01:01;19890101;;;",
+                            "A*;01:34N;20090131;20110325;01:01:38L;Low"),
+      stop("unexpected file: ", filename)
+    )
+  }
+
+  deepMatchR:::.resetNomenclatureCache()
+  withr::defer(deepMatchR:::.resetNomenclatureCache())
+
+  testthat::with_mocked_bindings(
+    .downloadWmdaFile = fake,
+    {
+      expect_message(
+        updateWmdaData(version = "3.66.0", cache_dir = temp_dir,
+                       verbose = TRUE),
+        "Cached"
+      )
+    }
+  )
+
+  # Every file the updater needs was fetched, nomenclature included.
+  expect_setequal(asked, c("rel_ser_ser.txt", "rel_dna_ser.txt",
+                           "hla_nom_p.txt", "hla_nom_g.txt", "hla_nom.txt"))
+  expect_identical(readLines(version_file, n = 1L), "3.66.0")
+
+  # The stale cache is gone, not merged into.
+  fresh <- readRDS(cache_file)
+  expect_false("OLD*" %in% fresh$serology$locus)
+  expect_true("A*" %in% fresh$serology$locus)
+
+  # The nomenclature tables land in their own cache file, so an old cache
+  # without them keeps working for serology.
+  nom <- readRDS(file.path(temp_dir, "nomenclature_cache.rds"))
+  expect_setequal(names(nom), c("groups", "alleles", "deleted"))
+  expect_setequal(unique(nom$groups$type), c("P", "G"))
+  expect_identical(nom$deleted$replaced_by, "01:01:38L")
+  # The serological row of hla_nom.txt is an antigen, not an allele name.
+  expect_false("1" %in% nom$alleles$allele)
+  expect_identical(attr(nom$alleles, "imgt_version"), "3.66.0")
 })
 
 # --- Allele-level serologic code roll-up -------------------------------------

@@ -133,6 +133,12 @@ reference:
   contents:
   - hlaDivergence
 
+- title: Structure
+  desc: Peptide-binding pockets, and mismatch restricted to them
+  contents:
+  - hlaPockets
+  - pocketMismatch
+
 - title: Clinical Matching
   desc: Grades, DPB1 permissiveness and the virtual crossmatch
   contents:
@@ -175,6 +181,15 @@ reference:
   - updateWmdaData
   - clearWmdaCache
 
+- title: Nomenclature
+  desc: Change an allele name's resolution, check it, map it to a group
+  contents:
+  - hlaResolution
+  - validateAllele
+  - toPGroup
+  - expandMAC
+  - updateMACData
+
 - title: Antibody Assays
   desc: Visualize and quality-control SAB and PRA assay results
   contents:
@@ -191,6 +206,9 @@ reference:
   - deepMatchR_cregs
   - deepMatchR_dpb1_tce
   - deepMatchR_eplets
+  - deepMatchR_wmda_alleles
+  - deepMatchR_wmda_deleted
+  - deepMatchR_wmda_groups
   - deepMatchR_wmda_pgroups
   - deepMatchR_wmda_serology
   - deepMatchR_wmda_splits

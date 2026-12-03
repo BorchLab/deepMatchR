@@ -76,6 +76,126 @@ changes that came with it.
   state afterwards, so a seeded fixture inside a larger simulation does not
   shift that simulation's stream.
 
+## New: nomenclature verbs
+
+* `hlaResolution()` truncates allele names to 1-4 fields. The suffix goes with
+  the fields that carried it, so `A*01:01:01:02N` at two fields is `A*01:01`,
+  not `A*01:01N`. The `hla_genotype` method also rewrites `allele_raw`, so the
+  wide view cannot still be carrying the resolution you asked to drop.
+
+* `validateAllele()` checks names against IPD-IMGT/HLA and reports one of
+  seven states: `current`, `deleted` (with the replacement name and the
+  committee's stated reason), `low_resolution` (well formed and a
+  field-aligned prefix of real alleles, which is how most laboratories
+  report), `group`, `code`, `unknown`, `malformed`. A name withdrawn without a
+  replacement was reserved and never assigned, and that is reported as its own
+  thing rather than as unknown.
+
+* `toPGroup()` and `toGGroup()` map names onto the two IMGT equivalence
+  classes. The resolution each needs is a property of the nomenclature, and
+  the package asserts it against the shipped tables rather than assuming it:
+  no two-field stem spans two P-groups (0 of 8080), while a two-field stem can
+  span up to nine G-groups and no three-field stem spans two (0 of 10424). So
+  `toGGroup()` on a name covering several G-groups returns `NA` with the count,
+  instead of picking one.
+
+* Three new datasets back these: `deepMatchR_wmda_groups` (P- and G-group
+  membership), `deepMatchR_wmda_alleles` (47,424 current names) and
+  `deepMatchR_wmda_deleted` (198 withdrawn names with replacements).
+  `updateWmdaData()` now refreshes them too, into a cache file of their own so
+  that a cache written by an earlier version keeps serving serology.
+
+## New: MAC codes and HML
+
+* `updateMACData()` downloads and caches the NMDP multiple-allele code
+  registry, and `expandMAC()` resolves a code such as `A*01:AB` into the
+  alleles it stands for. The registry is a 50 MB download published under
+  NMDP's own terms, so it is cached rather than bundled, and `expandMAC()`
+  says so rather than failing obscurely when it is absent.
+
+* The two kinds of code expand differently and both are handled. A code whose
+  subtype list holds second fields fills the field it occupies, so `A*01:AB`
+  gives `A*01:01` and `A*01:02`. A code whose list holds complete designations
+  replaces both fields, so `DRB1*13:BM` gives `DRB1*13:05`, `DRB1*13:06` and
+  `DRB1*14:05` -- those codes exist to span antigen groups, and forcing the
+  written first field back on would drop members.
+
+* Expansions are filtered against the current allele list, because a code's
+  membership is fixed when the code is issued while the set of alleles that
+  exist keeps changing. `n_dropped` counts the members that no longer name an
+  allele.
+
+* `expandMAC()` on an `hla_genotype` fills the `candidates` of its
+  `nmdp_code` calls and retypes them `ambiguity_list`. A code the registry
+  could not resolve stays `nmdp_code`, which is the honest label.
+
+* `loadHLA()` reads HML, the NMDP's XML container, as format `"hml"`. Both
+  allele-assignment spellings are handled: an inline `<glstring>`, and
+  `<haploid>` elements, which is where MAC codes turn up in practice. A
+  `<glstring uri="...">` names a GL Service resource rather than carrying the
+  typing; it is reported and skipped, because reading a file should not call
+  out to a network service. Needs `xml2`, which is in Suggests.
+
+## New: structure-aware mismatch
+
+* `hlaPockets()` gives the positions forming each peptide-binding pocket in
+  IMGT mature-protein numbering -- the same numbering `alleleResidues()`
+  produces. Class I pockets A-F come from Nguyen, Szeto & Gras (2021) Table 1;
+  class II P1/P4/P6/P7/P9/P10 come from Sarri et al. (2018), split by chain,
+  since a class II alpha position and a class II beta position are different
+  coordinate systems.
+
+* `pocketMismatch()` counts, per pair and per pocket, the pocket positions
+  carrying a residue the other side does not. Directional, and set-based: a
+  heterozygote carrying both of the other side's residues is not mismatched,
+  and a position either side could not be read is counted in `n_uncomparable`
+  rather than scored as a match. Pockets share walls, so one substitution at
+  class I position 9 counts in both B and C -- it really does reshape both.
+
+* Only loci the sources covered have a table. A locus without one is named in
+  the `uncovered_loci` attribute rather than being scored against the
+  classical class I table.
+
+* **No solvent-accessibility table ships, and none is computed.** The roadmap
+  asked for eplets weighted by solvent accessibility; ASA is a property of a
+  structure rather than of a position -- it differs between alleles, and
+  between the free and peptide-bound molecule -- so a table of numbers pinned
+  to positions would look authoritative and be a guess for every allele but
+  the one it was measured on. Pocket membership is categorical, published per
+  position, and is what is there instead.
+
+* Two discrepancies in the sources are carried openly rather than quietly
+  resolved. Class I pocket F includes position 116, which the source's text
+  lists and its Table 1 omits; `hlaPockets()` documents how to drop it. Class
+  II alpha position 76 is recorded under P9, as the source's list gives it,
+  though the sentence after it says P10.
+
+## Changed: toSerology() splits
+
+* `resolve_splits` is deprecated and ignored, and warns when passed. It never
+  had an effect: `rel_dna_ser.txt` already assigns the split antigen wherever
+  WMDA determines one, so the broad-to-split search had nothing to find -- the
+  lookup it scanned is unique by allele and already held the split.
+
+* About 10% of alleles genuinely come back with a broad-level antigen (A9,
+  A10, A19, A28, B5, B12, B14, B15, B16, B17, B21, B22, B40, B70, Cw3, DQ1,
+  DQ3, DR2, DR3, DR6). That is WMDA declining to commit to a split for that
+  allele, and it is reported as WMDA states it rather than guessed at from the
+  allele family number.
+
+* `level = c("as_assigned", "broad")` replaces it, going the direction the
+  data supports: every split has exactly one broad, so DR15 rolls up to DR2
+  and B51 to B5. That is the level historical PRA records are written at.
+
+## Fixed: a test that called out to the network
+
+* `test-updateWmdaData.R` made a live request for IPD release 3.55.0 on every
+  suite run, warned about the resulting 404, and asserted only that the
+  outcome was either success or failure -- true of every possible outcome. The
+  download branch is now tested offline with a mocked fetch, which actually
+  checks that a new version re-reads every file, rewrites the cache and
+  records the version.
+
 ## New: evolutionary divergence
 
 * `hlaDivergence()` gives HLA evolutionary divergence -- the Grantham distance

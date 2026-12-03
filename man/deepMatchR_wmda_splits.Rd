@@ -21,8 +21,8 @@ data(deepMatchR_wmda_splits)
 }
 \description{
 A lookup table mapping broad serological antigens to their split antigens
-based on WMDA nomenclature. Used internally by \code{\link{toSerology}}
-when \code{resolve_splits = TRUE}.
+based on WMDA nomenclature. Used by \code{\link{toSerology}} with
+\code{level = "broad"} to roll a split up to its broad.
 }
 \details{
 Common examples of broad-to-split relationships:

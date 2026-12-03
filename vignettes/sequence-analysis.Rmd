@@ -392,6 +392,87 @@ See the *Population Genetics & Association Testing* article for the cohort
 form, the class-wide summary, and why an incompletely typed locus comes back
 `NA` rather than zero.
 
+# Mismatch Inside the Peptide-Binding Groove
+
+A mismatch count over the whole molecule treats every position alike. Some of
+those positions line the groove that holds peptide, and a substitution there
+changes what the molecule can present rather than only how it looks to an
+antibody.
+
+`hlaPockets()` gives the positions forming each pocket, in the same IMGT
+mature-protein numbering `alleleResidues()` uses.
+
+```{r pockets-table}
+hlaPockets("A", pocket = c("B", "F"))
+```
+
+Class I has six pockets, A through F; B and F hold the peptide's primary
+anchors. Class II pockets are numbered by the peptide position they bind, and
+both chains contribute, so the table is split by chain.
+
+```{r pockets-class2}
+hlaPockets("DRB1")
+```
+
+Positions appear in more than one pocket, because the pockets are subcavities
+of one groove and share walls. Class I position 9 is in both B and C:
+
+```{r pockets-shared}
+hlaPockets("A", positions = c(9, 97, 147))
+```
+
+`pocketMismatch()` then restricts the mismatch count to those positions, per
+pocket and per direction.
+
+```{r pocket-mismatch}
+rec <- hlaGeno(data.frame(
+  sample_id = "R1",
+  A_1 = "A*01:01", A_2 = "A*02:01",
+  B_1 = "B*07:02", B_2 = "B*08:01",
+  stringsAsFactors = FALSE
+))
+don <- hlaGeno(data.frame(
+  sample_id = "D1",
+  A_1 = "A*01:01", A_2 = "A*03:01",
+  B_1 = "B*07:02", B_2 = "B*44:02",
+  stringsAsFactors = FALSE
+))
+
+pocketMismatch(rec, don, verbose = FALSE)
+```
+
+The counts are set-based, so a heterozygote carrying both of the other side's
+residues is not mismatched, and the direction matters as much as it does for
+eplets:
+
+```{r pocket-mismatch-direction}
+pocketMismatch(rec, don, direction = "GvH", return = "summary",
+               verbose = FALSE)
+```
+
+A position either side could not be read lands in `n_uncomparable`, not in the
+matches. `n_compared` is the denominator `fraction` is out of, so a pair with
+incomplete typing reports a fraction of what was actually comparable rather
+than a diluted one.
+
+## What Is Not Here
+
+The obvious next step is to weight each position by how solvent-exposed it is,
+and that table is deliberately absent. Solvent accessibility is a property of
+a structure, not of a position: it differs between alleles, and between the
+free molecule and the peptide-bound one. The published per-position values
+come from single crystal structures of single alleles, so a table of numbers
+pinned to positions would look authoritative and be a guess for every allele
+but the one it was measured on. Pocket membership is categorical, published
+per position, and is what is here instead.
+
+Two disagreements in the source tables are carried openly rather than
+silently resolved. Class I pocket F includes position 116, which the source's
+text lists as a key determinant of C-terminal anchor specificity while its
+own table omits it; `?hlaPockets` shows how to drop it. Class II alpha
+position 76 is recorded under P9, as the source's list gives it, although the
+sentence after says P10.
+
 # Function Reference
 
 ## `alleleResidues()`
@@ -422,6 +503,30 @@ form, the class-wide summary, and why an incompletely typed locus comes back
 | `encoding` | `"dosage"` | Copies carrying the residue, or `"onehot"` presence |
 | `copies` | `"typed"` | Denominator: resolved copies, or `"two"` assuming homozygosity |
 | `drop_invariant` | `TRUE` | Drop features constant across samples |
+
+## `hlaPockets()`
+
+| Argument | Meaning |
+|---|---|
+| `locus` | Loci to describe, or `NULL` for every locus with a table |
+| `pocket` | Pocket names to keep |
+| `positions` | Only these positions, for annotating another verb's output |
+
+Returns `locus`, `class`, `chain`, `pocket`, `position`. Class I positions are
+from Nguyen, Szeto & Gras (2021); class II from Sarri et al. (2018).
+
+## `pocketMismatch()`
+
+| Argument | Meaning |
+|---|---|
+| `x`, `donor` | A pair object, or recipients plus donors |
+| `loci` | Loci to score; those with no pocket table are skipped |
+| `direction` | `"HvG"`, `"GvH"` or `"symmetric"` |
+| `at_resolution` | Truncate alleles before comparing |
+| `return` | `"per_pocket"` or `"summary"` |
+
+Returns per-pocket `n_positions`, `n_compared`, `n_uncomparable`,
+`n_mismatched` and `fraction`.
 
 ## `quantifyMismatch()`
 

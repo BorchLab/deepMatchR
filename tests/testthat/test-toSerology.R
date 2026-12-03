@@ -125,15 +125,54 @@ test_that("toSerology data.frame return has correct structure", {
 
 # --- Split Resolution Tests ---
 
-test_that("toSerology respects resolve_splits parameter", {
-  # DRB1*15:01 should be DR15 (split of DR2) when resolve_splits = TRUE
-  with_split <- toSerology("DRB1*15:01", resolve_splits = TRUE)
-  without_split <- toSerology("DRB1*15:01", resolve_splits = FALSE)
+test_that("WMDA already assigns the split, so there is nothing to resolve", {
+  # DRB1*15:01 comes back DR15 -- the split -- straight from the lookup. This
+  # is why resolve_splits never had anything to do: the table it searched is
+  # unique by allele and already held DR15.
+  expect_identical(toSerology("DRB1*15:01"), "DR15")
+  expect_identical(toSerology("B*51:01"), "B51")
+})
 
-  # Both should start with DR
+test_that("resolve_splits is deprecated and warns only when passed", {
+  expect_warning(toSerology("DRB1*15:01", resolve_splits = TRUE),
+                 "deprecated and ignored")
+  expect_warning(toSerology("DRB1*15:01", resolve_splits = FALSE),
+                 "deprecated and ignored")
+  # Setting it either way gives the answer it always gave.
+  expect_identical(
+    suppressWarnings(toSerology("DRB1*15:01", resolve_splits = FALSE)),
+    "DR15"
+  )
+  # The default path is silent: nobody is warned for not using it.
+  expect_silent(toSerology("DRB1*15:01"))
+})
 
-  expect_true(grepl("^DR", with_split))
-  expect_true(grepl("^DR", without_split))
+test_that("level = 'broad' rolls a split up to its broad", {
+  expect_identical(toSerology("DRB1*15:01", level = "broad"), "DR2")
+  expect_identical(toSerology("B*51:01", level = "broad"), "B5")
+  expect_identical(toSerology("A*23:01", level = "broad"), "A9")
+  # An antigen that is not a split of anything is already at that level.
+  expect_identical(toSerology("A*01:01", level = "broad"),
+                   toSerology("A*01:01"))
+})
+
+test_that("an allele WMDA assigns only a broad for keeps that broad", {
+  # About 10% of alleles get a broad-level assignment because WMDA declines
+  # to split them. A*26:10 is one: it is A10, and inferring A26 from the
+  # family number would be a guess dressed as a lookup.
+  expect_identical(toSerology("A*26:10"), "A10")
+  expect_identical(toSerology("A*26:10", level = "broad"), "A10")
+})
+
+test_that("level = 'broad' works through a genotype and a data.frame", {
+  geno <- hlaGeno(data.frame(
+    DRB1_1 = "DRB1*15:01", DRB1_2 = "DRB1*03:01",
+    stringsAsFactors = FALSE
+  ))
+  broad <- toSerology(geno, level = "broad", return = "data.frame")
+  expect_identical(broad$serology_full[broad$allele == "DRB1*15:01"], "DR2")
+  split <- toSerology(geno, return = "data.frame")
+  expect_identical(split$serology_full[split$allele == "DRB1*15:01"], "DR15")
 })
 
 # --- Multi-field Allele Tests ---

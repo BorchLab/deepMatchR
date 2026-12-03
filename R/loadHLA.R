@@ -101,7 +101,7 @@ loadHLA <- function(input, format = NULL, colmap = NULL, verbose = TRUE) {
 #' File extensions loadHLA() will read from a directory
 #' @keywords internal
 #' @noRd
-.HLA_FILE_EXT <- c("csv", "tsv", "txt", "xls", "xlsx", "gl")
+.HLA_FILE_EXT <- c("csv", "tsv", "txt", "xls", "xlsx", "gl", "hml", "xml")
 
 #' Normalize the many shapes of `input` into a list of named jobs
 #'
@@ -188,6 +188,11 @@ loadHLA <- function(input, format = NULL, colmap = NULL, verbose = TRUE) {
   }
   if (ext == "gl") {
     return(.readGlLines(path))
+  }
+  if (ext %in% c("hml", "xml")) {
+    # Handed to the detectors and to .parseHML() as raw lines. Nothing is
+    # trimmed or dropped, because an XML parser needs the document as written.
+    return(readLines(path, warn = FALSE))
   }
   if (ext %in% c("txt", "tsv")) {
     lines <- .readGlLines(path)

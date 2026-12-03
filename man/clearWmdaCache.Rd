@@ -25,8 +25,9 @@ cache_dir <- file.path(tempdir(), "wmda_cache_test")
 # This will report "No WMDA cache found" since we use a temp directory
 clearWmdaCache(cache_dir = cache_dir)
 
-\donttest{
-# Clear the default WMDA cache
+\dontrun{
+# Clear the default WMDA cache. Not run by R CMD check: it would delete a
+# cache the user built with updateWmdaData().
 clearWmdaCache()
 }
 

@@ -87,17 +87,26 @@ GitHub: https://github.com/KarchinLab/mhcnuggets
 }
 
 \examples{
-\donttest{
-# MHCnuggets requires Python/TensorFlow and is not available on Windows
-if (.Platform$OS.type != "windows") {
-  res <- predictMHCnuggets(
-    peptides = c("SIINFEKL","LLFGYPVYV"),
-    allele   = "A*02:01",
-    mhc_class = "I",
-    rank_output = TRUE
-  )
-  head(res)
-}
+# Which backends can run here. The mhcnuggets backend needs a managed
+# Python environment, so basilisk and reticulate -- both Suggests -- have
+# to be installed, and it does not run on Windows because of TensorFlow
+# and HDF5 path length limits.
+!.Platform$OS.type == "windows" &&
+  requireNamespace("basilisk", quietly = TRUE) &&
+  requireNamespace("reticulate", quietly = TRUE)
+
+\dontrun{
+# Not run by R CMD check. Having basilisk and reticulate installed is not
+# sufficient: the Python environment is built on first use, so this can
+# fail on a correctly configured machine, and a check that runs it inherits
+# that failure. The "pwm" and "netmhcpan" backends need no Python.
+res <- predictMHCnuggets(
+  peptides = c("SIINFEKL","LLFGYPVYV"),
+  allele   = "A*02:01",
+  mhc_class = "I",
+  rank_output = TRUE
+)
+head(res)
 }
 
 }

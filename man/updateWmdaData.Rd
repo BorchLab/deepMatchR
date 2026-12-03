@@ -45,16 +45,22 @@ and revert to bundled data, delete the cache directory or set the environment
 variable \code{DEEPMATCHR_CACHE_DIR} to a new location.
 }
 \examples{
-# Show default cache directory (does not download)
-cache_dir <- file.path(tempdir(), "wmda_test")
-print(cache_dir)
+# Where the cache that toSerology() reads would live. Nothing is
+# downloaded and nothing is written.
+print(tools::R_user_dir("deepMatchR", which = "cache"))
 
-\donttest{
-# Update to latest WMDA data (requires internet)
+\dontrun{
+# Update to the latest WMDA data (requires internet). This writes to the
+# user cache above, so it is never run by R CMD check -- an example that
+# populated that cache would change what toSerology() returns for the rest
+# of the session.
 updateWmdaData()
 
 # Force re-download even if cache exists
 updateWmdaData(force = TRUE)
+
+# Download somewhere throwaway instead, leaving the real cache alone
+updateWmdaData(cache_dir = file.path(tempdir(), "wmda-scratch"))
 }
 
 }

@@ -51,7 +51,6 @@ This article covers:
 
 ```{r load-package}
 library(deepMatchR)
-library(dplyr)
 ```
 
 # Background

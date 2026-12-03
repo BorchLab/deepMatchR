@@ -45,7 +45,6 @@ This article covers **deepMatchR**'s visualization tools for Single Antigen Bead
 
 ```{r load-package}
 library(deepMatchR)
-library(dplyr)
 library(ggplot2)
 ```
 
@@ -125,12 +124,16 @@ Track antibody levels over multiple time points:
 ```{r plot-trend, fig.height=6}
 # Simulate longitudinal data
 set.seed(123)
+# Scale each bead's MFI by a random factor to stand in for a later draw.
+scale_mfi <- function(df, lo, hi) {
+  df$NormalValue <- df$NormalValue * runif(nrow(df), lo, hi)
+  df
+}
+
 sab_data_list <- list(
   "01/01/2023" = deepMatchR_example[[1]],
-  "02/01/2023" = deepMatchR_example[[1]] %>%
-    mutate(NormalValue = NormalValue * runif(n(), 0.5, 0.8)),
-  "03/01/2023" = deepMatchR_example[[1]] %>%
-    mutate(NormalValue = NormalValue * runif(n(), 1, 3))
+  "02/01/2023" = scale_mfi(deepMatchR_example[[1]], 0.5, 0.8),
+  "03/01/2023" = scale_mfi(deepMatchR_example[[1]], 1, 3)
 )
 
 plotAntibodies(

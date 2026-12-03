@@ -42,7 +42,6 @@ These tools provide the foundation for understanding immunogenicity at the molec
 
 ```{r load-package}
 library(deepMatchR)
-library(dplyr)
 ```
 
 # Retrieving HLA Sequences
@@ -218,7 +217,193 @@ calculateMismatchLoad(rgeno, dgeno, filter_polarity = TRUE, parallel = FALSE)
 calculateMismatchLoad(rgeno, dgeno, loci = c("A", "B"), parallel = FALSE)
 ```
 
+# Residue-Level Analysis
+
+Everything above treats an allele as a unit: `DRB1*04:01` either matches or it
+does not. Most of the biology is finer than that. Antibodies see short
+surface patches, T cells see the residues lining the peptide groove, and the
+associations that fine mapping finds are usually at a handful of positions
+rather than at whole alleles. To work at that level you need every allele of a
+locus expressed in one coordinate system.
+
+`deepMatchR` derives that coordinate system rather than downloading it. Each
+allele is aligned to its locus's IMGT reference allele and positions are read
+off the reference, which keeps `immReferent` the one route to IMGT instead of
+giving this package a second downloader and a second cache. Positions are IMGT
+mature-protein numbers -- position 1 is the first residue after the signal
+peptide -- which is the numbering the bundled eplet registry, the published
+pocket definitions and the HLA literature all use.
+
+## Residues at Named Positions
+
+`alleleResidues()` is the primitive. Give it alleles and positions:
+
+```{r allele-residues}
+drb1 <- c("DRB1*01:01", "DRB1*03:01", "DRB1*04:01", "DRB1*07:01",
+          "DRB1*11:01", "DRB1*13:01", "DRB1*15:01")
+
+alleleResidues(drb1, positions = c(11, 13, 57, 71, 74, 86))
+```
+
+Position 86 is the glycine/valine dimorphism at the bottom of the DR peptide
+groove; 11, 13 and 71 are the positions that carry most of the DRB1
+association signal in autoimmunity and in transplant outcome.
+
+Each locus has its own numbering, so a call spanning two loci is an error
+rather than a silent concatenation:
+
+```{r allele-residues-locus, error=TRUE}
+alleleResidues(c("A*02:01", "B*07:02"), positions = 9)
+```
+
+A position an allele's IMGT entry does not cover comes back `NA`. That is not
+an edge case -- well over a quarter of the protein entries for the classical
+loci are translations of exon 2 alone, or of exons 2 and 3. Those entries begin
+at mature residue 2, because the first codon of the mature class I protein
+straddles the exon 1/2 boundary, so they are placed by the alignment rather
+than by an offset.
+
+## Which Positions Are Worth Looking At
+
+With 94 positions in the DR beta1 domain and 182 in the class I groove, the
+first question is usually which of them vary. `positionVariability()` reports
+Shannon entropy and the Wu-Kabat variability coefficient per position:
+
+```{r position-variability}
+v <- positionVariability(drb1, domain = "abd")
+
+head(v[order(-v$entropy), ], 10)
+```
+
+The two measures answer different questions, which is why both are reported.
+Entropy is driven by how evenly residues are spread, so a clean dimorphism
+scores high. Wu-Kabat is driven by how many distinct residues appear relative
+to the most common one, so a position with one dominant residue and a long tail
+of rare ones scores high. A position both rank highly is variable by any
+reading.
+
+Called on a genotype object, the same function weights by the copies actually
+present, so it describes the cohort rather than the locus:
+
+```{r position-variability-cohort}
+cohort <- hlaGeno(data.frame(
+  DRB1_1 = c("DRB1*15:01", "DRB1*15:01", "DRB1*04:01", "DRB1*03:01",
+             "DRB1*07:01", "DRB1*15:01"),
+  DRB1_2 = c("DRB1*15:01", "DRB1*04:01", "DRB1*11:01", "DRB1*13:01",
+             "DRB1*15:01", "DRB1*01:01")
+))
+
+positionVariability(cohort, positions = c(11, 13, 57, 71, 74, 86))
+```
+
+Passing `weight = "alleles"` counts each distinct allele once instead, which is
+comparable across cohorts of different composition.
+
+## Residue Dosage
+
+`hlaDosage()` turns a genotype object into the numeric matrix that modelling
+wants: one column per (locus, position, residue), holding the number of copies
+that carry it.
+
+```{r hla-dosage}
+d <- hlaDosage(cohort, positions = c(11, 13, 71, 86))
+
+d
+```
+
+Features are named `<locus>_<position>_<residue>`, and the `features`
+attribute carries the same information as columns, so a per-position test can
+group them without parsing names:
+
+```{r hla-dosage-features}
+head(attr(d, "features"))
+```
+
+Left to its own devices `hlaDosage()` encodes the whole antigen-binding domain
+and drops the positions that do not vary in the cohort, which is usually what
+you want as the input to a model:
+
+```{r hla-dosage-abd}
+dd <- hlaDosage(cohort)
+
+dim(dd)
+head(colnames(dd))
+```
+
+`encoding = "onehot"` reports presence rather than copy number, for models
+where carrying a residue twice is not meant to count twice.
+
+### What the Denominator Is
+
+Dosage counts *typed* copies, and the `n_typed` attribute says how many there
+were:
+
+```{r hla-dosage-denominator}
+partial <- hlaGeno(data.frame(
+  DRB1_1 = c("DRB1*15:01", "DRB1*04:01"),
+  DRB1_2 = c("DRB1*15:01", NA)
+))
+
+attr(hlaDosage(partial, positions = 86), "n_typed")
+```
+
+The second sample has one resolved call and an untyped second slot, so its
+denominator is 1, not 2. Labs do commonly report a homozygote as a single
+allele, and `copies = "two"` applies that assumption -- but it is an
+assumption the object cannot verify, so you have to ask for it.
+
+Three states are kept apart, which is what the calls table was built for. A
+dosage of 0 means the typed copies do not carry that residue. `NA` means the
+typing does not say -- no resolved call at the locus, or a position the entry
+does not cover. And a locus typed and found genuinely absent, which is the
+`DRB3`/`DRB4`/`DRB5` case, is 0 at every residue, because the gene really
+carries none.
+
+### Into a SummarizedExperiment
+
+`asSummarizedExperiment()` builds the container whose rows are locus slots.
+Residue dosage is a different row space, so it goes into its own container --
+transposed, since Bioconductor puts features in rows:
+
+```{r dosage-se}
+se <- SummarizedExperiment::SummarizedExperiment(
+  assays = list(dosage = t(dd)),
+  rowData = attr(dd, "features")
+)
+
+se
+```
+
 # Function Reference
+
+## `alleleResidues()`
+
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `alleles` | -- | Allele names, at any field depth, all from one locus |
+| `positions` | `NULL` | Mature-protein positions; `NULL` uses `domain` |
+| `domain` | `"abd"` | `"abd"` is the antigen-binding domain, `"all"` every position |
+| `locus` | `NULL` | Locus name; `NULL` infers it from `alleles` |
+
+## `positionVariability()`
+
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `x` | -- | Allele vector, `hla_genotype`, or `hla_pairs` |
+| `positions`, `domain` | `NULL`, `"abd"` | Which positions to summarise |
+| `weight` | `"copies"` | Count every typed copy, or each distinct allele once |
+| `at_resolution` | `NULL` | Field depth to truncate to before lookup |
+
+## `hlaDosage()`
+
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `x` | -- | An `hla_genotype` or `hla_pairs` object |
+| `loci` | `NULL` | Loci to encode; `NULL` uses every numberable locus present |
+| `positions`, `domain` | `NULL`, `"abd"` | Which positions to encode |
+| `encoding` | `"dosage"` | Copies carrying the residue, or `"onehot"` presence |
+| `copies` | `"typed"` | Denominator: resolved copies, or `"two"` assuming homozygosity |
+| `drop_invariant` | `TRUE` | Drop features constant across samples |
 
 ## `quantifyMismatch()`
 

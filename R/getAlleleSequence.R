@@ -302,13 +302,19 @@ clearSequenceCache <- function(cache_dir = NULL, type = NULL) {
     # without restarting R.
     n_seq <- length(ls(.seqMemoEnv))
     n_imgt <- length(ls(.imgtEnv))
+    n_proj <- sum(startsWith(ls(.imgtNumEnv), "proj|"))
     for (k in ls(.seqMemoEnv)) {
       memoise::forget(.seqMemoEnv[[k]])
     }
     rm(list = ls(.seqMemoEnv), envir = .seqMemoEnv)
     rm(list = ls(.imgtEnv), envir = .imgtEnv)
+    # The derived-numbering caches hold projections built from the IMGT set, so
+    # they have to go with it; keeping them would answer from a release that is
+    # no longer loaded.
+    rm(list = ls(.imgtNumEnv), envir = .imgtNumEnv)
     message("Cleared the in-memory sequence cache (", n_seq,
-            " memoised lookup(s), ", n_imgt, " loaded IMGT set(s))")
+            " memoised lookup(s), ", n_imgt, " loaded IMGT set(s), ", n_proj,
+            " residue projection(s))")
   }
 
   invisible(NULL)

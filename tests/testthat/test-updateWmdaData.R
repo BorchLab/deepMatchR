@@ -346,3 +346,269 @@ test_that("updateWmdaData handles specific version strings", {
 
   unlink(temp_dir, recursive = TRUE)
 })
+
+# --- Allele-level serologic code roll-up -------------------------------------
+#
+# rel_dna_ser.txt does not always name an antigen. For roughly half of the
+# class I and DRB1 alleles it reports a four-digit allele-level code instead:
+# A*02:01 is "0201", not "2". Pasting that onto the locus prefix produced
+# "A0201", which is not a serologic specificity. The antigen it belongs to
+# comes from the fourth field of rel_ser_ser.txt.
+#
+# Every line below is copied verbatim from IPD-IMGT/HLA 3.66.0, so these
+# fixtures pin the real file format without touching the network.
+
+.dnaSerFixture <- function() {
+  c(
+    "A*;01:01:01:01;1;;;;1",            # antigen number, nothing to roll up
+    "A*;02:01:01:01;0201;;;;0201",      # -> A2
+    "A*;23:01:01:01;2301;;;;2301",      # -> A23
+    "B*;07:02:01:01;0702;;;;0702",      # -> B7
+    "B*;15:02:01:01;1502;;;;1502",      # -> B75, not B15
+    "B*;48:02:01:01;4802;;;;4802",      # -> B72, not B48
+    "B*;40:13:01:01;4013;;;;4013",      # -> B47, not B40
+    "B*;67:02:01:01;6702;;;;6702",      # absent from the roll-up table
+    "DRB1*;03:01:01:01;17;;;;17",       # antigen number already
+    "DRB1*;04:01:01:01;0401;;;;0401",   # -> DR4
+    "DPB1*;01:01:01:01;01;;;;01",       # zero-padded group number
+    "DPB1*;04:01:01:01;0401;;;;0401",   # DP has no roll-up entries at all
+    "A*;01:01:01:02N;0;;;;"             # null allele, no serologic equivalent
+  )
+}
+
+.serSerFixture <- function() {
+  c(
+    "A;2;;0201/0202/0203/0208/0210/0211/0216/0218/0219/0220",
+    "A;9;23/24;",
+    "A;23;;2301/2304/2424",
+    "B;7;;0702/0703/0710/0712/0715/0736",
+    "B;12;44/45;",
+    "B;21;49/50;4005",
+    "B;47;;4013/4701",
+    "B;72;;1503/1547/4802",
+    "B;75;;1502/1511",
+    "DR;3;17/18;",
+    "DR;4;;0401/0402/0403/0412/0415/1410"
+  )
+}
+
+# Subset as a data.frame on purpose: inside `[.data.table` a bare `locus`
+# resolves to the column, not to the argument of the same name.
+.serologyFor <- function(dt, locus_key, allele_key) {
+  d <- as.data.frame(dt)
+  v <- d$serology[d$locus == locus_key & d$allele_2f == allele_key]
+  if (length(v) == 0L) NA_character_ else v[1]
+}
+
+test_that(".parseSerAssoc reads the associated-code field", {
+  map <- deepMatchR:::.parseSerAssoc(.serSerFixture())
+
+  expect_s3_class(map, "data.table")
+  expect_true(all(c("locus", "code", "antigen") %in% names(map)))
+
+  # The fourth field, not the third: "A;9;23/24;" contributes no codes.
+  expect_equal(nrow(map[locus == "A" & antigen == "9"]), 0L)
+
+  expect_equal(map[locus == "A" & code == "0201"][["antigen"]], "2")
+  expect_equal(map[locus == "B" & code == "4013"][["antigen"]], "47")
+  expect_equal(map[locus == "DR" & code == "0401"][["antigen"]], "4")
+
+  # A line can carry both splits and associated codes: "B;21;49/50;4005".
+  expect_equal(map[locus == "B" & code == "4005"][["antigen"]], "21")
+
+  # Keys are unique, so the lookup cannot be ambiguous.
+  expect_false(any(duplicated(map[, .(locus, code)])))
+})
+
+test_that(".parseSerAssoc survives input with no associated codes", {
+  map <- deepMatchR:::.parseSerAssoc(c("A;9;23/24;", "B;12;44/45;"))
+
+  expect_s3_class(map, "data.table")
+  expect_equal(nrow(map), 0L)
+  expect_true(all(c("locus", "code", "antigen") %in% names(map)))
+})
+
+test_that(".rollUpSerologyCode maps four-digit codes to antigens", {
+  map <- deepMatchR:::.parseSerAssoc(.serSerFixture())
+  roll <- function(code, locus) {
+    deepMatchR:::.rollUpSerologyCode(code, locus, map)
+  }
+
+  expect_equal(roll("0201", "A"), "2")
+  expect_equal(roll("0702", "B"), "7")
+  expect_equal(roll("0401", "DR"), "4")
+
+  # Vectorised, and the locus is part of the key.
+  expect_equal(
+    roll(c("0201", "0702", "0401"), c("A", "B", "DR")),
+    c("2", "7", "4")
+  )
+})
+
+test_that(".rollUpSerologyCode is a lookup, not string surgery", {
+  map <- deepMatchR:::.parseSerAssoc(.serSerFixture())
+  roll <- function(code, locus) {
+    deepMatchR:::.rollUpSerologyCode(code, locus, map)
+  }
+
+  # Taking the leading digits would give B40, B15 and B48. WMDA assigns these
+  # codes to entirely different antigens, which is why the table is required.
+  expect_equal(roll("4013", "B"), "47")
+  expect_equal(roll("1502", "B"), "75")
+  expect_equal(roll("4802", "B"), "72")
+})
+
+test_that(".rollUpSerologyCode leaves antigen numbers and no-calls alone", {
+  map <- deepMatchR:::.parseSerAssoc(.serSerFixture())
+  roll <- function(code, locus) {
+    deepMatchR:::.rollUpSerologyCode(code, locus, map)
+  }
+
+  expect_equal(roll("1", "A"), "1")
+  expect_equal(roll("17", "DR"), "17")
+
+  # "0" means "no serologic equivalent" and "?" means "unknown"; both are
+  # handled downstream by .SEROLOGY_NO_CALL and must survive untouched.
+  expect_equal(roll("0", "A"), "0")
+  expect_equal(roll("?", "A"), "?")
+  expect_equal(roll(NA_character_, "A"), NA_character_)
+})
+
+test_that(".rollUpSerologyCode falls back to the leading digits when unlisted", {
+  map <- deepMatchR:::.parseSerAssoc(.serSerFixture())
+  roll <- function(code, locus) {
+    deepMatchR:::.rollUpSerologyCode(code, locus, map)
+  }
+
+  # B*67:02's code is absent from rel_ser_ser.txt, which lists only 6701.
+  expect_equal(roll("6702", "B"), "67")
+
+  # DP has no rel_ser_ser.txt entries at all, so every DP code takes this path.
+  expect_equal(roll("0401", "DP"), "4")
+  expect_equal(roll("0201", "DP"), "2")
+})
+
+test_that(".rollUpSerologyCode normalises zero-padding", {
+  map <- deepMatchR:::.parseSerAssoc(.serSerFixture())
+  roll <- function(code, locus) {
+    deepMatchR:::.rollUpSerologyCode(code, locus, map)
+  }
+
+  # WMDA writes the DP and DQ alpha group numbers zero-padded. Without this,
+  # DPB1*01:01 would be "DP01" while DPB1*04:01 was "DP4".
+  expect_equal(roll("01", "DP"), "1")
+  expect_equal(roll("06", "DP"), "6")
+  expect_equal(roll("02", "DQ"), "2")
+})
+
+test_that(".rollUpSerologyCode works without a code map", {
+  expect_equal(deepMatchR:::.rollUpSerologyCode("0201", "A", NULL), "2")
+  expect_equal(deepMatchR:::.rollUpSerologyCode("1", "A", NULL), "1")
+
+  empty <- deepMatchR:::.parseSerAssoc(character(0))
+  expect_equal(deepMatchR:::.rollUpSerologyCode("0702", "B", empty), "7")
+})
+
+test_that(".parseDnaSer rolls codes up to antigens", {
+  map <- deepMatchR:::.parseSerAssoc(.serSerFixture())
+  dt <- deepMatchR:::.parseDnaSer(.dnaSerFixture(), map)
+
+  # The regression the CI run caught: these used to come out as the raw codes,
+  # so toSerology("A*02:01") returned "A0201" instead of "A2".
+  expect_equal(.serologyFor(dt, "A*", "02:01"), "2")
+  expect_equal(.serologyFor(dt, "B*", "07:02"), "7")
+  expect_equal(.serologyFor(dt, "DRB1*", "04:01"), "4")
+  expect_equal(.serologyFor(dt, "A*", "23:01"), "23")
+
+  # Untouched where the file already names an antigen.
+  expect_equal(.serologyFor(dt, "A*", "01:01"), "1")
+  expect_equal(.serologyFor(dt, "DRB1*", "03:01"), "17")
+
+  # Locus-aware roll-up, through .getSerologyPrefix(): B* keys as "B",
+  # DRB1* as "DR".
+  expect_equal(.serologyFor(dt, "B*", "40:13"), "47")
+  expect_equal(.serologyFor(dt, "B*", "15:02"), "75")
+  expect_equal(.serologyFor(dt, "B*", "48:02"), "72")
+
+  # Fallbacks.
+  expect_equal(.serologyFor(dt, "B*", "67:02"), "67")
+  expect_equal(.serologyFor(dt, "DPB1*", "04:01"), "4")
+  expect_equal(.serologyFor(dt, "DPB1*", "01:01"), "1")
+})
+
+test_that(".parseDnaSer keeps the schema it had before the roll-up", {
+  map <- deepMatchR:::.parseSerAssoc(.serSerFixture())
+  dt <- deepMatchR:::.parseDnaSer(.dnaSerFixture(), map)
+
+  expect_s3_class(dt, "data.table")
+  expect_identical(names(dt), c("locus", "allele_2f", "serology"))
+  expect_false("ser_locus" %in% names(dt))
+  expect_false(any(duplicated(dt[, .(locus, allele_2f)])))
+
+  # The null allele's "0" is retained here and rejected downstream, which is
+  # where .SEROLOGY_NO_CALL lives.
+  expect_equal(.serologyFor(dt, "A*", "01:01"), "1")
+})
+
+test_that(".parseDnaSer still accepts a single argument", {
+  # The code map is optional, so old callers and old caches keep working.
+  dt <- deepMatchR:::.parseDnaSer(.dnaSerFixture())
+
+  expect_s3_class(dt, "data.table")
+  expect_identical(names(dt), c("locus", "allele_2f", "serology"))
+  # Without the table the leading digits are the best available guess.
+  expect_equal(.serologyFor(dt, "A*", "02:01"), "2")
+  expect_equal(.serologyFor(dt, "B*", "40:13"), "40")
+})
+
+test_that(".parseSerSer joins splits the way the bundled table does", {
+  splits <- deepMatchR:::.parseSerSer(.serSerFixture())
+
+  # "/" throughout: the source file, this parser, deepMatchR_wmda_splits and
+  # .resolveBroadToSplit() all have to agree on the separator.
+  expect_equal(splits[locus == "A" & broad == "9"][["splits"]], "23/24")
+  expect_equal(splits[locus == "DR" & broad == "3"][["splits"]], "17/18")
+  expect_false(any(grepl("|", splits$splits, fixed = TRUE)))
+
+  # Lines whose third field is empty carry no splits.
+  expect_equal(nrow(splits[locus == "A" & broad == "2"]), 0L)
+})
+
+test_that("deepMatchR_wmda_splits and .parseSerSer use the same separator", {
+  bundled <- deepMatchR::deepMatchR_wmda_splits
+  multi <- bundled[["splits"]][grepl("[/|]", bundled[["splits"]])]
+
+  expect_gt(length(multi), 0L)
+  expect_false(any(grepl("|", multi, fixed = TRUE)))
+})
+
+test_that("a cache built from these fixtures makes toSerology report antigens", {
+  # End to end over the path the failing CI run took: a cache written by
+  # updateWmdaData() shadows the bundled data, so a parser that kept the raw
+  # codes changed what toSerology() returned for the rest of the session.
+  cache_dir <- file.path(tempdir(), "wmda-rollup-test")
+  dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(cache_dir, recursive = TRUE), add = TRUE)
+
+  map <- deepMatchR:::.parseSerAssoc(.serSerFixture())
+  serology <- deepMatchR:::.parseDnaSer(.dnaSerFixture(), map)
+  splits <- deepMatchR:::.parseSerSer(.serSerFixture())
+  pgroups <- deepMatchR:::.parseNomP(c("A*01:01:01:01/A*01:01:01:02;01:01P"))
+
+  data.table::setkey(serology, locus, allele_2f)
+  data.table::setkey(splits, locus, broad)
+  data.table::setkey(pgroups, locus, p_group)
+
+  saveRDS(
+    list(serology = serology, splits = splits, pgroups = pgroups),
+    file.path(cache_dir, "wmda_cache.rds")
+  )
+
+  withr::with_envvar(c(DEEPMATCHR_CACHE_DIR = cache_dir), {
+    expect_equal(toSerology("A*02:01"), "A2")
+    expect_equal(toSerology("B*07:02"), "B7")
+    expect_equal(toSerology("DRB1*04:01"), "DR4")
+    expect_equal(toSerology("B*40:13"), "B47")
+    expect_equal(toSerology("A*01:01"), "A1")
+  })
+})

@@ -69,7 +69,6 @@ BiocManager::install("deepMatchR")
 
 ```{r quickstart}
 library(deepMatchR)
-library(dplyr)
 library(ggplot2)
 ```
 
@@ -173,6 +172,82 @@ dr <- simulateCohort(n = 6, loci = c("DRB1", "DRB3", "DRB4", "DRB5"),
 copyNumber(dr)
 ```
 
+## Match Grades
+
+`matchGrade()` reports the "X of N" grade donor selection actually runs on.
+`panel` names the conventional loci -- `"6"` is A, B and DRB1, `"8"` adds C,
+`"10"` adds DQB1, `"12"` adds DPB1 -- and `level` switches between comparing
+alleles and comparing serologic equivalents.
+
+```{r match-grade}
+pair_geno <- hlaGeno(data.frame(
+  sample_id = c("recipient", "donor"),
+  A_1    = c("A*01:01", "A*01:01"),
+  A_2    = c("A*01:01", "A*02:01"),
+  B_1    = c("B*07:02", "B*07:02"),
+  B_2    = c("B*08:01", "B*08:01"),
+  DRB1_1 = c("DRB1*03:01", "DRB1*03:01"),
+  DRB1_2 = c("DRB1*04:01", "DRB1*04:01"),
+  stringsAsFactors = FALSE
+))
+
+rd_pair <- pairHLA(pair_geno, recipient = "recipient", donor = "donor",
+                   verbose = FALSE)
+matchGrade(rd_pair, panel = "6", verbose = FALSE)
+```
+
+That pair is the textbook one-way mismatch, and it shows why the grade and the
+mismatch counts are reported separately. The recipient is homozygous
+`A*01:01`; the donor carries `A*01:01` and `A*02:01`. One of the two A slots is
+matched, so the grade is 5 of 6 -- but the donor's `A*02:01` is foreign to the
+recipient while the recipient carries nothing the donor lacks, so the mismatch
+exists in the host-versus-graft direction only. Swap the two and the directions
+swap with them. A measure that counted slots in both directions would report
+one mismatch either way and lose the distinction that decides a transplant.
+
+```{r match-grade-per-locus}
+matchGrade(rd_pair, panel = "6", return = "per_locus", verbose = FALSE)
+```
+
+Antigen-level grading compares serologic equivalents instead of alleles, which
+is the classic 6/6 kidney grade. `A*02:01` and `A*02:06` are different alleles
+but both are A2:
+
+```{r match-grade-antigen}
+split_geno <- hlaGeno(data.frame(
+  sample_id = c("recipient", "donor"),
+  A_1 = c("A*02:01", "A*02:06"),
+  A_2 = c("A*01:01", "A*01:01"),
+  stringsAsFactors = FALSE
+))
+split_pair <- pairHLA(split_geno, recipient = "recipient", donor = "donor",
+                      verbose = FALSE)
+
+matchGrade(split_pair, verbose = FALSE)$grade                   # allele level
+matchGrade(split_pair, level = "antigen", verbose = FALSE)$grade # antigen level
+```
+
+DRB3, DRB4 and DRB5 are graded from their copy number rather than from a column
+count, which is what the calls table was built for. A gene one side carries and
+the other genuinely lacks is one slot compared and a mismatch in that side's
+direction; a gene both sides lack contributes to neither the numerator nor the
+denominator, so a shared absence is never credited as a match.
+
+```{r match-grade-drb345}
+drb_geno <- hlaGeno(data.frame(
+  sample_id = c("recipient", "donor"),
+  DRB1_1 = c("DRB1*03:01", "DRB1*01:01"),
+  DRB1_2 = c("DRB1*03:01", "DRB1*01:01"),
+  DRB3_1 = c("DRB3*01:01", "DRBX*NNNN"),
+  DRB3_2 = c("DRB3*01:01", "DRBX*NNNN"),
+  stringsAsFactors = FALSE
+))
+drb_pair <- pairHLA(drb_geno, recipient = "recipient", donor = "donor",
+                    verbose = FALSE)
+
+matchGrade(drb_pair, return = "per_locus", verbose = FALSE)
+```
+
 # Sequence-Level Analysis
 
 ## Retrieving Allele Sequences
@@ -252,6 +327,37 @@ The detail output includes:
 | `filter_polarity` | `NULL` | Filter by polarity change (`TRUE`/`FALSE`/`NULL`) |
 | `return` | `"count"` | Output type: `"count"` or `"detail"` |
 | `na_action` | `"exclude"` | Handle unknown residues: `"exclude"`, `"error"`, `"count"` |
+
+## Residues and Positions
+
+Sequence comparison above counts differences between whole alleles. For work at
+the level of individual residues -- fine mapping, per-position association
+testing, anything that has to line up with the eplet registry -- the alleles
+first have to be put into one coordinate system.
+
+```{r allele-residues-overview}
+# IMGT mature-protein numbering: position 1 is the first residue after the
+# signal peptide.
+alleleResidues(c("DRB1*01:01", "DRB1*04:01", "DRB1*15:01"),
+               positions = c(11, 13, 71, 86))
+```
+
+`positionVariability()` says which positions vary, and `hlaDosage()` turns a
+genotype object into the numeric matrix modelling wants, with features named
+`DRB1_86_G`:
+
+```{r hla-dosage-overview}
+dr_cohort <- hlaGeno(data.frame(
+  DRB1_1 = c("DRB1*15:01", "DRB1*04:01", "DRB1*03:01"),
+  DRB1_2 = c("DRB1*15:01", "DRB1*11:01", "DRB1*13:01")
+))
+
+hlaDosage(dr_cohort, positions = c(11, 86), verbose = FALSE)
+```
+
+The [Sequence & Mismatch Analysis](sequence-analysis.html) article covers the
+coordinate system, the antigen-binding domain defaults, and what the dosage
+denominator means when a locus is only half typed.
 
 # Donor-Recipient Matching
 
@@ -520,12 +626,16 @@ Track antibody levels over multiple time points:
 ```{r plot-trend, fig.width=10, fig.height=6}
 # Simulate longitudinal data
 set.seed(123)
+# Scale each bead's MFI by a random factor to stand in for a later draw.
+scale_mfi <- function(df, lo, hi) {
+  df$NormalValue <- df$NormalValue * runif(nrow(df), lo, hi)
+  df
+}
+
 sab_data_list <- list(
   "01/01/2023" = deepMatchR_example[[1]],
-  "02/01/2023" = deepMatchR_example[[1]] %>%
-    mutate(NormalValue = NormalValue * runif(n(), 0.5, 0.8)),
-  "03/01/2023" = deepMatchR_example[[1]] %>%
-    mutate(NormalValue = NormalValue * runif(n(), 1, 3))
+  "02/01/2023" = scale_mfi(deepMatchR_example[[1]], 0.5, 0.8),
+  "03/01/2023" = scale_mfi(deepMatchR_example[[1]], 1, 3)
 )
 
 plotAntibodies(
@@ -645,4 +755,4 @@ sessionInfo()
 
 If you have questions, suggestions, or encounter issues:
 
-- **GitHub Issues:** [github.com/BorchLab/deepMatchR/issues](https://github.com/ncborcherding/deepMatchR/issues)
+- **GitHub Issues:** [github.com/BorchLab/deepMatchR/issues](https://github.com/BorchLab/deepMatchR/issues)

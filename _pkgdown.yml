@@ -95,6 +95,7 @@ reference:
   contents:
   - pairHLA
   - matchLoad
+  - matchGrade
   - hlaPairs
   - print.hla_pairs
   - length.hla_pairs
@@ -115,6 +116,13 @@ reference:
   - calculateMismatchLoad
   - getSequenceStats
   - clearSequenceCache
+
+- title: Residues & Positions
+  desc: Put alleles into IMGT numbering, then encode or summarise positions
+  contents:
+  - alleleResidues
+  - hlaDosage
+  - positionVariability
 
 - title: Eplet Analysis
   desc: Functions for eplet-based immunogenicity analysis

@@ -33,7 +33,9 @@ if (getRversion() >= "2.15.1") {
     # Class column for spiDeconvolute
     "class",
     # toSerology columns
-    "allele_2f", "serology", "serology_full", "broad", "splits",
+    "allele_2f", "serology", "serology_full", "broad", "splits", "ser_locus",
+    # matchGrade.R
+    "matched", "compared", "mm_hvg", "mm_gvh", "uncomparable", "grade",
     "p_group", "reference_2f", "unambiguous", "possible", "assumed", "expert",
     # updateWmdaData columns
     "locus",

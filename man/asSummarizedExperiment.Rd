@@ -32,9 +32,10 @@ any one call: `loci`, `imgt_version`, `typing` and `provenance`.
 Only `resolution` and `ambiguous` are numeric or logical; the allele and
 call-type assays are character matrices. That is deliberate -- an allele
 name is not a measurement, and encoding it as one is how allele identity
-gets silently treated as an ordered quantity. The numeric assay that
-downstream modelling wants is residue dosage, which is a separate piece of
-work.
+gets silently treated as an ordered quantity. The numeric assay downstream
+modelling wants is residue dosage, which [hlaDosage()] builds; its features
+are residues rather than locus slots, so it is a different row space and
+goes into its own container.
 
 Rows are ordered by locus, in the object's own locus order, then by copy, so
 two objects over the same panel coerce to the same row order.
@@ -51,5 +52,6 @@ SummarizedExperiment::assayNames(se)
 
 }
 \seealso{
-[hlaCalls()] for the long form this is built from.
+[hlaCalls()] for the long form this is built from, [hlaDosage()]
+  for the numeric residue-level matrix.
 }

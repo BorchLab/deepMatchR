@@ -28,16 +28,22 @@
 #' variable \code{DEEPMATCHR_CACHE_DIR} to a new location.
 #'
 #' @examples
-#' # Show default cache directory (does not download)
-#' cache_dir <- file.path(tempdir(), "wmda_test")
-#' print(cache_dir)
+#' # Where the cache that toSerology() reads would live. Nothing is
+#' # downloaded and nothing is written.
+#' print(tools::R_user_dir("deepMatchR", which = "cache"))
 #'
-#' \donttest{
-#' # Update to latest WMDA data (requires internet)
+#' \dontrun{
+#' # Update to the latest WMDA data (requires internet). This writes to the
+#' # user cache above, so it is never run by R CMD check -- an example that
+#' # populated that cache would change what toSerology() returns for the rest
+#' # of the session.
 #' updateWmdaData()
 #'
 #' # Force re-download even if cache exists
 #' updateWmdaData(force = TRUE)
+#'
+#' # Download somewhere throwaway instead, leaving the real cache alone
+#' updateWmdaData(cache_dir = file.path(tempdir(), "wmda-scratch"))
 #' }
 #'
 #' @seealso \code{\link{toSerology}}
@@ -74,17 +80,19 @@ updateWmdaData <- function(version = "Latest",
 
   if (verbose) message("Downloading WMDA data (version: ", version, ")...")
 
-  # Download and parse files
+  # Download and parse files. rel_ser_ser.txt comes first because it carries
+  # the allele-level-code to antigen mapping that rel_dna_ser.txt needs.
   tryCatch({
-    # Download rel_dna_ser.txt
-    if (verbose) message("  Downloading rel_dna_ser.txt...")
-    dna_ser_lines <- .downloadWmdaFile("rel_dna_ser.txt", base_url)
-    serology_dt <- .parseDnaSer(dna_ser_lines)
-
     # Download rel_ser_ser.txt
     if (verbose) message("  Downloading rel_ser_ser.txt...")
     ser_ser_lines <- .downloadWmdaFile("rel_ser_ser.txt", base_url)
     splits_dt <- .parseSerSer(ser_ser_lines)
+    code_map <- .parseSerAssoc(ser_ser_lines)
+
+    # Download rel_dna_ser.txt
+    if (verbose) message("  Downloading rel_dna_ser.txt...")
+    dna_ser_lines <- .downloadWmdaFile("rel_dna_ser.txt", base_url)
+    serology_dt <- .parseDnaSer(dna_ser_lines, code_map)
 
     # Download hla_nom_p.txt
     if (verbose) message("  Downloading hla_nom_p.txt...")
@@ -138,8 +146,70 @@ updateWmdaData <- function(version = "Latest",
   lines
 }
 
+#' Map a WMDA allele-level serologic code onto its antigen number
+#'
+#' @description
+#' `rel_dna_ser.txt` does not always name an antigen. For roughly half of the
+#' class I and DRB1 alleles it gives a four-digit *allele-level* code instead
+#' -- `A*02:01` is reported as `0201`, not as `2`. Pasting that onto the locus
+#' prefix yields "A0201", which is not a serologic specificity, so the code has
+#' to be rolled up to its antigen first.
+#'
+#' The roll-up table is the fourth field of `rel_ser_ser.txt`
+#' (`A;2;;0201/0202/0203/...`), which [.parseSerAssoc()] turns into a lookup.
+#' It is not derivable by string surgery: `4013` is B47, `1502` is B75 and
+#' `4802` is B72, so the leading digits of the code are not the antigen.
+#'
+#' Codes absent from that table -- all of DPB1, which has no `rel_ser_ser.txt`
+#' entries at all, plus a handful of class I stragglers -- fall back to the
+#' leading digits with leading zeros dropped. That is WMDA's own convention
+#' where the roll-up is unstated: `0401` becomes DP4 (historically DPw4) and
+#' `6702` becomes B67.
+#'
+#' @param code Character vector of serology values, antigen numbers and
+#'   allele-level codes mixed together.
+#' @param ser_locus Character vector of serologic locus prefixes
+#'   (`"A"`, `"Cw"`, `"DR"`, ...), parallel to `code`.
+#' @param code_map A [.parseSerAssoc()] table, or `NULL` to skip the roll-up.
+#' @return A character vector the same length as `code`.
+#' @keywords internal
 #' @noRd
-.parseDnaSer <- function(lines) {
+.rollUpSerologyCode <- function(code, ser_locus, code_map) {
+  out <- code
+  # Only four-digit codes are allele-level; 1-2 digits are already antigens,
+  # and the no-call sentinels "0" and "?" must pass through untouched.
+  is_code <- !is.na(code) & grepl("^[0-9]{4}$", code)
+
+  if (any(is_code) && !is.null(code_map) && nrow(code_map) > 0L) {
+    hit <- match(
+      paste(ser_locus[is_code], code[is_code]),
+      paste(code_map$locus, code_map$code)
+    )
+    mapped <- code_map$antigen[hit]
+    out[is_code] <- ifelse(is.na(mapped), code[is_code], mapped)
+  }
+
+  # The two steps below run unconditionally. Gating them on `is_code` would
+  # make the result depend on what else happened to be in the same batch:
+  # a zero-padded "01" normalises either way, not only when a four-digit code
+  # keeps it company.
+
+  # Anything still four digits was not in the roll-up table.
+  still <- !is.na(out) & grepl("^[0-9]{4}$", out)
+  out[still] <- substr(out[still], 1L, 2L)
+
+  # Normalise leading zeros. WMDA writes the class I and DRB1 antigens bare
+  # ("1", "2") but the DP and DQ alpha groups zero-padded ("01", "02"), and the
+  # fallback above inherits the padding. Without this, DPB1*01:01 would come
+  # out as "DP01" while DPB1*04:01 came out as "DP4". The lookahead keeps the
+  # "0" no-call sentinel intact.
+  num <- !is.na(out) & grepl("^[0-9]+$", out)
+  out[num] <- sub("^0+(?=[0-9])", "", out[num], perl = TRUE)
+  out
+}
+
+#' @noRd
+.parseDnaSer <- function(lines, code_map = NULL) {
   # Split by semicolon
   parsed <- strsplit(lines, ";")
 
@@ -171,6 +241,13 @@ updateWmdaData <- function(version = "Latest",
   # Handle multiple assignments (take first)
   dt[, serology := sub("/.*", "", serology)]
 
+  # Roll four-digit allele-level codes up to their antigen number.
+  # .getSerologyPrefix() takes one locus, so group and use the group's value.
+  dt[, ser_locus := unname(.getSerologyPrefix(sub("\\*$", "", locus[1]))),
+     by = "locus"]
+  dt[, serology := .rollUpSerologyCode(serology, ser_locus, code_map)]
+  dt[, ser_locus := NULL]
+
   # Keep only rows with serology
   dt <- dt[!is.na(serology) & nzchar(serology)]
 
@@ -192,10 +269,47 @@ updateWmdaData <- function(version = "Latest",
 
   dt <- dt[nzchar(broad) & nzchar(split)]
 
-  # Aggregate splits
-  dt_agg <- dt[, .(splits = paste(unique(split), collapse = "|")), by = .(locus, broad)]
+  # Aggregate splits. The separator is "/", matching both the source file and
+  # the bundled deepMatchR_wmda_splits table, so .resolveBroadToSplit() can
+  # split downloaded and bundled data the same way.
+  dt_agg <- dt[, .(splits = paste(unique(split), collapse = "/")), by = .(locus, broad)]
 
   dt_agg
+}
+
+#' Allele-level serologic codes associated with each antigen
+#'
+#' @description
+#' The fourth field of `rel_ser_ser.txt` lists the four-digit allele-level
+#' codes that roll up to an antigen -- `A;2;;0201/0202/0203/...`. This is the
+#' lookup [.rollUpSerologyCode()] needs to turn `rel_dna_ser.txt`'s codes into
+#' antigen numbers.
+#'
+#' Only A, B, Cw and DR have these entries; DP and DQ have none.
+#'
+#' @param lines Comment-stripped lines of `rel_ser_ser.txt`.
+#' @return A `data.table` of `locus` (serologic prefix), `code` and `antigen`.
+#' @keywords internal
+#' @noRd
+.parseSerAssoc <- function(lines) {
+  parsed <- strsplit(lines, ";")
+
+  rows <- lapply(parsed, function(x) {
+    if (length(x) < 4L || !nzchar(x[4])) return(NULL)
+    codes <- trimws(strsplit(x[4], "/", fixed = TRUE)[[1]])
+    codes <- codes[nzchar(codes)]
+    if (length(codes) == 0L) return(NULL)
+    data.table::data.table(locus = x[1], code = codes, antigen = x[2])
+  })
+
+  rows <- rows[!vapply(rows, is.null, logical(1))]
+  if (length(rows) == 0L) {
+    return(data.table::data.table(
+      locus = character(0), code = character(0), antigen = character(0)
+    ))
+  }
+
+  unique(data.table::rbindlist(rows), by = c("locus", "code"))
 }
 
 #' @noRd
@@ -243,8 +357,9 @@ updateWmdaData <- function(version = "Latest",
 #' # This will report "No WMDA cache found" since we use a temp directory
 #' clearWmdaCache(cache_dir = cache_dir)
 #'
-#' \donttest{
-#' # Clear the default WMDA cache
+#' \dontrun{
+#' # Clear the default WMDA cache. Not run by R CMD check: it would delete a
+#' # cache the user built with updateWmdaData().
 #' clearWmdaCache()
 #' }
 #'

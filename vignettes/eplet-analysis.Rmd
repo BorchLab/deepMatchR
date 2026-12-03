@@ -41,14 +41,13 @@ This article covers eplet-based analysis in **deepMatchR**.
 
 ```{r load-package}
 library(deepMatchR)
-library(dplyr)
 ```
 
 # Understanding Eplets
 
 ## What are Eplets?
 
-Eplets are small configurations of polymorphic amino acid residues on the molecular surface of HLA molecules. They were originally defined by the HLAMatchmaker algorithm and are catalogued in the [Eplet Registry](http://www.epregistry.com.br/).
+Eplets are small configurations of polymorphic amino acid residues on the molecular surface of HLA molecules. They were originally defined by the HLAMatchmaker algorithm and are catalogued in the [Eplet Registry](https://www.epregistry.com.br/).
 
 Key concepts:
 

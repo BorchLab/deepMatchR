@@ -307,8 +307,10 @@ toSerology <- function(x,
     return(serology_input)
   }
 
-  # Parse the available splits
-  available_splits <- strsplit(matches[["splits"]][1], "\\|")[[1]]
+  # Parse the available splits. Both the bundled deepMatchR_wmda_splits table
+  # and .parseSerSer()'s output join them with "/", as rel_ser_ser.txt does.
+  available_splits <- trimws(strsplit(matches[["splits"]][1], "/", fixed = TRUE)[[1]])
+  available_splits <- available_splits[nzchar(available_splits)]
 
   # Try to determine which split based on allele
   # Look up each split's allele patterns in serology database

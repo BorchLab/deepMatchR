@@ -59,6 +59,11 @@ reference:
   - parseGLString
   - asGLString
 
+- title: Simulation
+  desc: Generate in silico cohorts for testing, teaching and examples
+  contents:
+  - simulateCohort
+
 - title: HLA Genotypes
   desc: Create and work with HLA genotype objects
   contents:

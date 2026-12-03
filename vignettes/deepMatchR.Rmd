@@ -128,6 +128,45 @@ rgeno <- hlaGeno(recipient)
 dgeno <- hlaGeno(donor)
 ```
 
+## Simulated Cohorts
+
+When you need example data rather than your own typing -- for a test, a
+teaching example, or to try a verb before pointing it at real patients --
+`simulateCohort()` draws in silico individuals. Two alleles are sampled per
+locus independently, which is Hardy-Weinberg sampling, so homozygotes turn up
+at the expected rate.
+
+```{r simulate-cohort}
+cohort <- simulateCohort(n = 6, loci = c("A", "B", "DRB1"), seed = 1,
+                         verbose = FALSE)
+cohort
+hlaAlleles(cohort)
+```
+
+The default allele pool is drawn from the eplet registry bundled with the
+package, so a simulated cohort can be scored by the eplet functions with no
+network access at all:
+
+```{r simulate-pairs}
+pairs <- simulateCohort(n = 4, loci = c("A", "B"), seed = 2,
+                        return = "pairs", verbose = FALSE)
+matchLoad(pairs, metric = "eplet", verbose = FALSE)
+```
+
+Two things are worth being clear about. First, the default frequencies are
+*structurally* realistic -- skewed, with sharing between individuals -- but
+they are **not** population-realistic, so no allele in a default cohort means
+anything epidemiologically. Pass your own table to `frequencies` for that.
+Second, DRB3, DRB4 and DRB5 are not drawn independently: their copy number
+follows the DR haplotype groups, which is why a simulated cohort exercises all
+three states of `copyNumber()`.
+
+```{r simulate-drb345}
+dr <- simulateCohort(n = 6, loci = c("DRB1", "DRB3", "DRB4", "DRB5"),
+                     seed = 1, verbose = FALSE)
+copyNumber(dr)
+```
+
 # Sequence-Level Analysis
 
 ## Retrieving Allele Sequences

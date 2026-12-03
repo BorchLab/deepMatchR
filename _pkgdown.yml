@@ -9,10 +9,13 @@ template:
     btn-border-radius: 0.25rem
 
 home:
-  title: deepMatchR - Deep Learning Models for HLA Matching
+  title: deepMatchR - Toolkit for HLA Typing, Matching and Immunogenicity Analysis
   description: >
-    Tools for HLA testing, matching, and immunogenicity analysis using
-    advanced statistical approaches and deep learning.
+    From raw HLA typing to an interpreted result: readers for GL Strings, HML,
+    serology and tabular exports; nomenclature and serologic conversion;
+    recipient-donor matching with GvH/HvG directionality; amino acid, eplet and
+    pocket-level mismatch; antibody analysis with virtual crossmatch and cPRA;
+    divergence, population genetics and association testing.
   sidebar:
     structure: [links, license, community, citation, authors, dev]
 
@@ -224,6 +227,7 @@ reference:
 articles:
 - title: Getting Started
   navbar: ~
+  desc: The object model, the I/O layer and a tour of every verb
   contents:
   - deepMatchR
 
@@ -238,7 +242,6 @@ articles:
 
 - title: Visualization
   desc: Creating publication-quality figures
-
   contents:
   - antibody-visualization
 

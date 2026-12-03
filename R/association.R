@@ -457,7 +457,8 @@ hlaAssociation.hla_pairs <- function(x, ...) {
                  else stats::gaussian()),
       error = function(e) NULL))
     if (!is.null(null_fit)) {
-      dev <- stats::deviance(null_fit) - stats::deviance(fit)
+      null_dev <- stats::deviance(null_fit)
+      dev <- null_dev - stats::deviance(fit)
       if (identical(family, "gaussian")) {
         # On a Gaussian fit the deviance difference is not a chi-square
         # statistic, so the likelihood ratio has to be formed from the
@@ -465,8 +466,10 @@ hlaAssociation.hla_pairs <- function(x, ...) {
         dev <- 2 * (as.numeric(stats::logLik(fit)) -
                       as.numeric(stats::logLik(null_fit)))
       }
+      dev <- .cleanLRT(dev, scale = null_dev)
       blank$statistic <- dev
-      blank$p_value <- stats::pchisq(dev, df = 1L, lower.tail = FALSE)
+      blank$p_value <- if (is.na(dev)) NA_real_ else
+        stats::pchisq(dev, df = 1L, lower.tail = FALSE)
       return(blank)
     }
   }
@@ -474,6 +477,41 @@ hlaAssociation.hla_pairs <- function(x, ...) {
   blank$p_value <- unname(co[".d", ncol(co)])
   blank
 }
+
+#' Clean up a likelihood ratio statistic
+#'
+#' @description
+#' A likelihood ratio statistic cannot be negative: the null model is nested
+#' in the full one, so the full fit's likelihood is at least the null's. A
+#' value a hair below zero is floating-point noise on a feature with no
+#' effect, and which side of zero it lands on depends on the BLAS -- the same
+#' negative-control feature here gives `+1.4e-14` on one platform and a
+#' slightly negative value on another. Those are clamped to zero, which is
+#' the statistic they are.
+#'
+#' A value further below zero is not noise. It means the fit did not reach the
+#' better likelihood -- a non-converged IRLS, usually on a separated binomial
+#' -- and there is no statistic to report, so it becomes `NA` rather than
+#' being quietly zeroed into a p-value of 1.
+#'
+#' @param stat The raw `2 * (logLik_full - logLik_null)`.
+#' @param scale A magnitude to judge "near zero" against, such as the null
+#'   model's deviance; the tolerance is relative to it because the deviance
+#'   scale depends on the data.
+#' @return A non-negative statistic, or `NA_real_`.
+#' @keywords internal
+#' @noRd
+.cleanLRT <- function(stat, scale = 1) {
+  if (length(stat) != 1L || !is.finite(stat)) {
+    return(NA_real_)
+  }
+  tol <- 1e-8 * max(1, abs(scale), na.rm = TRUE)
+  if (stat < -tol) {
+    return(NA_real_)
+  }
+  max(stat, 0)
+}
+
 
 #' Which columns of a coefficient table hold what
 #'
@@ -612,7 +650,8 @@ hlaAssociation.hla_pairs <- function(x, ...) {
         } else {
           full$loglik[1L]
         }
-        list(stat = 2 * (full$loglik[2L] - ll_null))
+        list(stat = .cleanLRT(2 * (full$loglik[2L] - ll_null),
+                              scale = 2 * abs(ll_null)))
       } else {
         dat$.y <- if (identical(family, "binomial")) .asBinaryOutcome(yk) else
           as.numeric(yk)
@@ -625,8 +664,10 @@ hlaAssociation.hla_pairs <- function(x, ...) {
           paste(".y ~", if (length(cov_terms) > 0L)
             paste(cov_terms, collapse = " + ") else "1")), data = dat,
           family = fam)
-        list(stat = 2 * (as.numeric(stats::logLik(full)) -
-                           as.numeric(stats::logLik(null))))
+        ll_null <- as.numeric(stats::logLik(null))
+        list(stat = .cleanLRT(2 * (as.numeric(stats::logLik(full)) -
+                                     ll_null),
+                              scale = stats::deviance(null)))
       }
     }, error = function(e) NULL))
 
@@ -639,7 +680,8 @@ hlaAssociation.hla_pairs <- function(x, ...) {
       locus = parts[1L], position = as.integer(parts[2L]),
       n = sum(keep), n_residues = length(cols),
       statistic = fit$stat, df = length(use),
-      p_value = stats::pchisq(fit$stat, df = length(use), lower.tail = FALSE),
+      p_value = if (is.na(fit$stat)) NA_real_ else
+        stats::pchisq(fit$stat, df = length(use), lower.tail = FALSE),
       stringsAsFactors = FALSE
     )
   }

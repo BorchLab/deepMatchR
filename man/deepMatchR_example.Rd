@@ -41,6 +41,12 @@ tests without requiring PHI or proprietary vendor exports.
 - \code{NormalValue} may be \code{NA} when not supplied by the instrument
   export or when illustrative only.
 }
+\examples{
+data(deepMatchR_example)
+# A list of example assay result tables.
+length(deepMatchR_example)
+head(deepMatchR_example[[1]], 3)
+}
 \seealso{
 \code{\link{deepMatchR_eplets}}, \code{\link{deepMatchR_cregs}}
 }

@@ -353,3 +353,47 @@ test_that("positionVariability dispatches on a pairs object", {
     )
   })
 })
+
+# ---------------------------------------------------------------------------
+# Cross-validation against hlabud
+# ---------------------------------------------------------------------------
+
+# hlabud::dosage() sums rows of hla_alignments()$onehot, whose features are
+# named <residue><position>; deepMatchR names them <locus>_<position>_<residue>
+# and keeps only mature-protein positions. Compared feature-by-feature over the
+# shared positions, hlabud 1.0.0 and deepMatchR agree exactly: across A, B, C,
+# DRB1 and DQB1 and sixteen individuals, every deepMatchR feature matched an
+# hlabud column with max |difference| of 0, and no hlabud column that was
+# non-zero inside deepMatchR's position range was left unaccounted for.
+#
+# The values below are the heterozygote A*01:01/A*02:01 at seven classic
+# polymorphic class I positions, identical in both packages. A coordinate shift
+# would move the split residues; a copy-counting error would change the 2s.
+test_that("dosage matches hlabud at known polymorphic positions", {
+  testthat::skip_on_cran()
+  .resetNumberingCaches()
+  on.exit(.resetNumberingCaches(), add = TRUE)
+  ok <- tryCatch({
+    deepMatchR:::.getIMGTSequences("PROT", use_cache = TRUE)
+    TRUE
+  }, error = function(e) FALSE)
+  testthat::skip_if_not(isTRUE(ok), "IMGT/HLA protein set is not available")
+
+  geno <- hlaGeno(data.frame(A_1 = "A*01:01", A_2 = "A*02:01",
+                             stringsAsFactors = FALSE))
+  d <- hlaDosage(geno, domain = "abd", drop_invariant = FALSE, verbose = FALSE)
+
+  # Shared residues carry a dosage of 2.
+  expect_equal(d[1L, "A_9_F"], 2)
+  expect_equal(d[1L, "A_63_E"], 2)
+  # Positions where the two alleles differ split one copy each.
+  for (feat in c("A_62_G", "A_62_Q", "A_97_I", "A_97_R", "A_116_D", "A_116_Y",
+                 "A_152_A", "A_152_V", "A_156_L", "A_156_R")) {
+    expect_equal(d[1L, feat], 1, info = feat)
+  }
+  # Every position contributes exactly two typed copies.
+  f <- attr(d, "features")
+  by_pos <- tapply(as.vector(d[1L, ]), f$position, sum)
+  expect_true(all(by_pos == 2), info = paste("positions not summing to 2:",
+    paste(names(by_pos)[by_pos != 2], collapse = ",")))
+})

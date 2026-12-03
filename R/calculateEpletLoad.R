@@ -138,7 +138,7 @@ calculateEpletLoad.hla_genotype <- function(recipient,
   if (length(r_alleles) == 0L || length(d_alleles) == 0L) stop("No allele strings found in genotype data.")
   
   # Load eplet table & apply global filters once
-  eplet_dt <- data.table::as.data.table(deepMatchR_eplets)
+  eplet_dt <- data.table::as.data.table(.pkgData("deepMatchR_eplets"))
   
   # Apply conjunctive filters if provided
   if (!is.null(evidence_level))    eplet_dt <- eplet_dt[evidence   %in% evidence_level]

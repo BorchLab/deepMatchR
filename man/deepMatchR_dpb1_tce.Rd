@@ -46,6 +46,11 @@ The `core` / `non-core` split on group 3 comes from version 3.0 of the
 algorithm. It is carried here as data; \code{\link{dpb1TCE}} implements
 version 2.0 and does not use it to classify.
 }
+\examples{
+data(deepMatchR_dpb1_tce)
+dim(deepMatchR_dpb1_tce)
+head(deepMatchR_dpb1_tce, 3)
+}
 \references{
 Fleischhauer K, Shaw BE, Gooley T, et al. (2012). Effect of T-cell-epitope
 matching at HLA-DPB1 in recipients of unrelated-donor haemopoietic-cell

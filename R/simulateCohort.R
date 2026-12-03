@@ -39,7 +39,7 @@
 #' @keywords internal
 #' @noRd
 .alleleUniverse <- function(loci) {
-  eplets <- data.table::as.data.table(deepMatchR::deepMatchR_eplets)
+  eplets <- data.table::as.data.table(.pkgData("deepMatchR_eplets"))
   alleles <- unique(as.character(eplets$allele))
   alleles <- alleles[!is.na(alleles) & nzchar(alleles)]
   locus_of <- sub("[*].*$", "", alleles)
@@ -217,7 +217,7 @@ simulateCohort <- function(n = 10,
   draws <- list()
   for (L in primary) {
     f <- freq[[L]]
-    for (copy in 1:2) {
+    for (copy in seq_len(2L)) {
       draws[[paste0(L, "_", copy)]] <-
         sample(names(f), size = n, replace = TRUE, prob = unname(f))
     }
@@ -226,7 +226,7 @@ simulateCohort <- function(n = 10,
   # --- derive DRB3/4/5 from the DRB1 haplotypes ---
   for (L in secondary) {
     groups <- .DRB1_SECONDARY[[L]]
-    carries <- vapply(1:2, function(copy) {
+    carries <- vapply(seq_len(2L), function(copy) {
       .drb1Group(draws[[paste0("DRB1_", copy)]]) %in% groups
     }, logical(n))
     carries <- matrix(carries, nrow = n)       # keeps shape when n == 1
@@ -234,7 +234,7 @@ simulateCohort <- function(n = 10,
     f <- freq[[L]]
     pool <- sample(names(f), size = n * 2L, replace = TRUE, prob = unname(f))
     pool <- matrix(pool, nrow = n)
-    for (copy in 1:2) {
+    for (copy in seq_len(2L)) {
       draws[[paste0(L, "_", copy)]] <- ifelse(n_copies >= copy,
                                               pool[, copy], .DRB_ABSENT)
     }

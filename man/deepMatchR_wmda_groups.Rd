@@ -42,6 +42,11 @@ A group name is unique only within a locus: `"01:01:01G"` names a group at
 `attr(, "imgt_version")` records the IPD-IMGT/HLA release the table was
 built from.
 }
+\examples{
+data(deepMatchR_wmda_groups)
+dim(deepMatchR_wmda_groups)
+head(deepMatchR_wmda_groups, 3)
+}
 \seealso{
 \code{\link{toPGroup}}, \code{\link{toGGroup}},
   \code{\link{deepMatchR_wmda_alleles}}

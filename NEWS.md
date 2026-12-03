@@ -206,6 +206,19 @@ changes that came with it.
   reproduces the table to within one unit for most pairs but not all, so a
   recomputed matrix would not be the one the HED literature and other
   implementations use.
+* Cross-validated against `hlabud::hla_divergence()`. Over eleven pairs
+  spanning A, B, C, DRB1 and DQB1, the Grantham sums agree exactly: for
+  `A*01:01` against `A*02:01` both arrive at 1901 over the 182 class I
+  antigen-binding-domain positions. The reported numbers differ because the
+  denominators do. `hlabud` divides by the full width of the IMGT alignment --
+  384 columns for A, which includes the leader peptide and everything out to
+  position 350 -- and keeps that denominator even when its `positions`
+  argument restricts the sum, so its restricted answers are not per-site means
+  of the restricted domain. `hlaDivergence()` divides by the number of
+  positions it actually compared, which is the published definition of HED as
+  a per-site mean over the peptide-binding domain. Rescaling `hlabud`'s
+  restricted answer to the compared positions reproduces `hlaDivergence()` to
+  every printed digit on all eleven pairs.
 * A locus with one resolved allele and an unreported second slot returns `NA`,
   not 0. Assuming homozygosity there reports the minimum of the whole scale,
   so an incompletely typed sample would read as the most conserved one in the
@@ -270,6 +283,13 @@ changes that came with it.
 * Residue dosages at one position sum to the typed copy number, so the omnibus
   test holds out the most common residue as a reference rather than fitting a
   singular model.
+* A likelihood ratio statistic is clamped at zero. The null model is nested in
+  the full one, so `2 * (logLik_full - logLik_null)` cannot be negative
+  mathematically, but for a feature with no effect it is floating-point noise
+  around zero and lands on either side of it depending on the BLAS -- the same
+  null control gave `1.4e-14` on one platform and `0` on another. A statistic
+  within tolerance of zero is reported as zero, and one genuinely below it as
+  `NA` with no p-value, rather than passing a negative value to `pchisq()`.
 * `min_count` requires a floor on both sides of a feature -- carriers and
   non-carriers -- and skipped features are counted on the result rather than
   dropped quietly. Every row reports the `n` it was fit on, which differs
@@ -442,6 +462,10 @@ changes that came with it.
 
 ## Fixes
 
+* An internal numbering check called `set.seed()` directly, so sampling
+  alleles for the check reset the caller's RNG stream. It now goes through the
+  same save-and-restore helper `simulateCohort()` uses, which puts
+  `.Random.seed` back on exit.
 * The session sequence cache was a no-op. `memoise()` returns a new closure
   with its own empty cache, and the wrapper was being built inside the calling
   function, so the whole IMGT set was reloaded for every allele. The cache now
@@ -477,6 +501,13 @@ changes that came with it.
 
 ## Dependencies and packaging
 
+* `immReferent` now carries a minimum version of 1.1.1, the release that adds
+  IPD-IMGT/HLA alignment retrieval (`getIMGTAlignment()`, `loadIMGTAlignment()`
+  and `refreshIMGTAlignment()`). Nothing here calls that API yet -- the
+  position-level verbs still run on the package's own IMGT numbering -- but the
+  floor is what migrating them onto IMGT-canonical alignment coordinates will
+  require, and an older `immReferent` cannot provide it.
+
 * `Imports` drops to 13 from 17. `dplyr` is gone -- it was used by one
   function, and `data.table` was already a hard dependency, so carrying both
   made no sense (the five vignettes dropped it too); this removes the largest
@@ -487,4 +518,63 @@ changes that came with it.
 * `rappdirs` is replaced by base `tools::R_user_dir()`, which is what
   Bioconductor expects for a cache location. `pracma` and `mockery` are
   dropped; neither was used.
-* `biocViews` corrected: `Sequencing` does not apply to this package.
+* `biocViews` corrected: `Sequencing` does not apply to this package, and
+  `LinkageDisequilibrium` was added, since `hlaLD()` computes D', r-squared
+  and multi-allelic Wn.
+* `LazyData` is off, as Bioconductor asks. The datasets in `data/` are
+  therefore not bound in the package namespace, so a bare `deepMatchR_eplets`
+  or a `deepMatchR::deepMatchR_eplets` no longer resolves. A new internal
+  helper looks in the namespace first and falls back to `utils::data()`, and
+  the seven call sites that relied on lazy loading now go through it, caching
+  the result for the session -- `utils::data()` re-reads the `.rda` on every
+  call, and `deepMatchR_eplets` is 683,612 rows, so an uncached helper would
+  have turned a free namespace lookup into repeated disk reads. User code
+  reaches the datasets with `data()`, which is what their help pages have
+  always documented, and each dataset's help page now carries a runnable
+  example showing it.
+* The declared R dependency moves from 4.1.0 to 4.6.0, which is what the
+  targeted Bioconductor release builds against.
+* `system()` becomes `system2()` in the netMHCpan backend. The arguments go as
+  a vector instead of one shell string, so a backend path containing a space
+  no longer needs hand-quoting, and the output redirection that used to be
+  part of the command line is now `stdout`/`stderr`.
+* The MHCnuggets loop no longer assigns across frames with `<<-` from inside a
+  `tryCatch()` error handler, and no longer calls `rbind()` once per allele --
+  each allele yields a data.frame and they are bound once.
+* Tabs removed from `DESCRIPTION` and from the MAC registry documentation,
+  `sapply()` replaced with `vapply()`, and the eight `1:n` sequences replaced
+  with `seq_len()`/`seq_along()`.
+
+Three BiocCheck findings are deliberately left as they are:
+
+* The remaining `set.seed()` is inside the helper that saves `.Random.seed`
+  and restores it on exit. Removing the call would remove reproducible
+  simulation; the helper is the fix for the thing the check warns about.
+* `\dontrun` is kept for `updateWmdaData()`, `clearWmdaCache()` and
+  `predictMHCnuggets()`. `\donttest` examples are run by the Bioconductor
+  build, and these three download reference data into the user cache, delete
+  that cache, and provision a Python environment respectively.
+* `paste0()` inside a condition signal is kept where it builds a conditional
+  message fragment, as in `if (skipped > 0L) paste0("; skipped ", skipped)`.
+  The `...` of `message()` cannot express a fragment that is sometimes absent.
+
+Packaging and documentation:
+
+* `Title` and `Description` rewritten. The title was "Deep Learning Models for
+  HLA Matching", which described the package the mhcnuggets backend was once
+  the centre of; that backend is now one optional, `Suggests`-gated peptide
+  binding engine among several, and the package is a histocompatibility
+  toolkit. The description named only mismatch quantification, in silico
+  patients and "interaction with common tools in HLA", which has not covered
+  what the package does for several releases' worth of work.
+  `README.md` and `_pkgdown.yml` now carry the same line, so the package
+  states one name for itself in all three places.
+* The two figure-bearing vignettes set `fig.retina = 1`. `rmarkdown` defaults
+  it to 2, which renders every raster at double resolution and roughly
+  quadruples the base64 bytes embedded in the self-contained HTML. The
+  antibody article alone was 3.4 MB of the source tarball's 5.7 MB, over
+  Bioconductor's 5 MB guidance for the whole package; at 1 it is 1.9 MB.
+* The vignettes cover serologic conversion, the accessor interface and GL
+  String parsing, none of which had narrative documentation -- 27 of 73
+  exports appeared in no vignette. `plotSAB()`, `plotPRA()`, `serologyAUC()`
+  and `cregAUC()` are documented as the argument-pinning wrappers they are.

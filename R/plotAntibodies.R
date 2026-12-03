@@ -30,6 +30,9 @@
 #' @return A `ggplot` object.
 #'
 #' @examples
+#' # LazyData is off, so the bundled datasets are loaded with data().
+#' data(deepMatchR_example)
+#'
 #' # Plot SAB Class I data
 #' plotAntibodies(deepMatchR_example[[1]], type = "SAB")
 #'

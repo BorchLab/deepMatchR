@@ -491,12 +491,16 @@ calculatePeptideBindingLoad <- function(
     out_file <- tempfile(fileext = ".out")
     on.exit(unlink(out_file), add = TRUE)
 
-    cmd <- sprintf(
-      "%s -p %s -a %s -BA > %s 2>&1",
-      backend_path, pep_file, formatted_allele, out_file
+    # system2() takes the arguments as a vector rather than one shell string,
+    # so a path with a space in it no longer needs quoting by hand, and the
+    # redirection that used to be part of the command line becomes stdout/
+    # stderr arguments.
+    system2(
+      backend_path,
+      args = c("-p", pep_file, "-a", formatted_allele, "-BA"),
+      stdout = out_file,
+      stderr = out_file
     )
-
-    system(cmd, intern = FALSE, ignore.stdout = TRUE, ignore.stderr = TRUE)
 
     # Parse output
     if (file.exists(out_file)) {
@@ -566,13 +570,18 @@ calculatePeptideBindingLoad <- function(
     stringsAsFactors = FALSE
   )
 
-  # Run predictions for each allele
-  for (allele in alleles) {
+  # Run predictions for each allele. Each iteration yields one data.frame --
+  # tryCatch() returns the handler's value on failure -- and they are bound
+  # once at the end. The error branch used to reach out of its own frame with
+  # `<<-`, and rbind() in a loop recopies the whole frame every allele.
+  chunks <- vector("list", length(alleles))
+  for (i in seq_along(alleles)) {
+    allele <- alleles[[i]]
     # Determine MHC class from allele name
     locus <- sub("\\*.*", "", allele)
     mhc_class <- if (locus %in% c("A", "B", "C")) "I" else "II"
 
-    tryCatch({
+    chunks[[i]] <- tryCatch({
       # Use the package's predictMHCnuggets function
       pred_result <- predictMHCnuggets(
         peptides = peptides,
@@ -580,23 +589,24 @@ calculatePeptideBindingLoad <- function(
         mhc_class = mhc_class
       )
 
-      results <- rbind(results, data.frame(
+      data.frame(
         peptide = pred_result$peptide,
         hla_allele = allele,
         predicted_ic50 = pred_result$ic50,
         stringsAsFactors = FALSE
-      ))
+      )
     }, error = function(e) {
       # If prediction fails for this allele, add entries with high IC50
       warning(sprintf("MHCnuggets prediction failed for allele %s: %s", allele, e$message))
-      results <<- rbind(results, data.frame(
+      data.frame(
         peptide = peptides,
         hla_allele = allele,
         predicted_ic50 = 50000,
         stringsAsFactors = FALSE
-      ))
+      )
     })
   }
+  results <- do.call(rbind, c(list(results), chunks))
 
   return(results)
 }

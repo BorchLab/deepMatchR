@@ -30,6 +30,10 @@
 #' @note Source is an internal curation aligned to common CREG practice; see the
 #'   package vignette for curation notes and limitations. Always verify against
 #'   your lab’s approved references.
+#' @examples
+#' data(deepMatchR_cregs)
+#' dim(deepMatchR_cregs)
+#' head(deepMatchR_cregs, 3)
 "deepMatchR_cregs"
 
 
@@ -75,6 +79,10 @@
 #'   and filtered by the package authors for reproducible analyses.
 #' @seealso \code{\link{deepMatchR_cregs}}
 #' @keywords datasets HLA eplets epitope
+#' @examples
+#' data(deepMatchR_eplets)
+#' dim(deepMatchR_eplets)
+#' head(deepMatchR_eplets, 3)
 "deepMatchR_eplets"
 
 
@@ -116,6 +124,11 @@
 #' @usage data(deepMatchR_example)
 #' @seealso \code{\link{deepMatchR_eplets}}, \code{\link{deepMatchR_cregs}}
 #' @keywords datasets SAB PRA MFI
+#' @examples
+#' data(deepMatchR_example)
+#' # A list of example assay result tables.
+#' length(deepMatchR_example)
+#' head(deepMatchR_example[[1]], 3)
 "deepMatchR_example"
 
 
@@ -148,6 +161,10 @@
 #' @seealso \code{\link{toSerology}}, \code{\link{updateWmdaData}},
 #'   \code{\link{deepMatchR_wmda_splits}}, \code{\link{deepMatchR_wmda_pgroups}}
 #' @keywords datasets HLA serology WMDA
+#' @examples
+#' data(deepMatchR_wmda_serology)
+#' dim(deepMatchR_wmda_serology)
+#' head(deepMatchR_wmda_serology, 3)
 "deepMatchR_wmda_serology"
 
 
@@ -178,6 +195,10 @@
 #' @usage data(deepMatchR_wmda_splits)
 #' @seealso \code{\link{toSerology}}, \code{\link{deepMatchR_wmda_serology}}
 #' @keywords datasets HLA serology WMDA
+#' @examples
+#' data(deepMatchR_wmda_splits)
+#' dim(deepMatchR_wmda_splits)
+#' head(deepMatchR_wmda_splits, 3)
 "deepMatchR_wmda_splits"
 
 
@@ -206,6 +227,10 @@
 #' @usage data(deepMatchR_wmda_pgroups)
 #' @seealso \code{\link{toSerology}}, \code{\link{deepMatchR_wmda_serology}}
 #' @keywords datasets HLA WMDA P-group
+#' @examples
+#' data(deepMatchR_wmda_pgroups)
+#' dim(deepMatchR_wmda_pgroups)
+#' head(deepMatchR_wmda_pgroups, 3)
 "deepMatchR_wmda_pgroups"
 
 
@@ -255,6 +280,10 @@
 #' @usage data(deepMatchR_dpb1_tce)
 #' @seealso \code{\link{dpb1TCE}}
 #' @keywords datasets HLA DPB1 TCE
+#' @examples
+#' data(deepMatchR_dpb1_tce)
+#' dim(deepMatchR_dpb1_tce)
+#' head(deepMatchR_dpb1_tce, 3)
 "deepMatchR_dpb1_tce"
 
 
@@ -296,6 +325,10 @@
 #' @seealso \code{\link{toPGroup}}, \code{\link{toGGroup}},
 #'   \code{\link{deepMatchR_wmda_alleles}}
 #' @keywords datasets HLA WMDA P-group G-group
+#' @examples
+#' data(deepMatchR_wmda_groups)
+#' dim(deepMatchR_wmda_groups)
+#' head(deepMatchR_wmda_groups, 3)
 "deepMatchR_wmda_groups"
 
 
@@ -331,6 +364,10 @@
 #' @seealso \code{\link{validateAllele}},
 #'   \code{\link{deepMatchR_wmda_deleted}}
 #' @keywords datasets HLA WMDA nomenclature
+#' @examples
+#' data(deepMatchR_wmda_alleles)
+#' dim(deepMatchR_wmda_alleles)
+#' head(deepMatchR_wmda_alleles, 3)
 "deepMatchR_wmda_alleles"
 
 
@@ -369,4 +406,8 @@
 #' @seealso \code{\link{validateAllele}},
 #'   \code{\link{deepMatchR_wmda_alleles}}
 #' @keywords datasets HLA WMDA nomenclature
+#' @examples
+#' data(deepMatchR_wmda_deleted)
+#' dim(deepMatchR_wmda_deleted)
+#' head(deepMatchR_wmda_deleted, 3)
 "deepMatchR_wmda_deleted"

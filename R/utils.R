@@ -221,7 +221,8 @@ if (getRversion() >= "2.15.1") {
 # Helper function to replicate stringr::str_pad(side = "right")
 .padRightBase <- function(vec, len, pad = "-") {
   pad_lengths <- pmax(0, len - nchar(vec))
-  padding <- sapply(pad_lengths, function(n) paste(rep(pad, n), collapse = ""))
+  padding <- vapply(pad_lengths, function(n) paste(rep(pad, n), collapse = ""),
+                    character(1), USE.NAMES = FALSE)
   paste0(vec, padding)
 }
 
@@ -474,7 +475,7 @@ if (getRversion() >= "2.15.1") {
   # non-classical class I
   "E", "F", "G",
   # class II
-  "DRA", paste0("DRB", 1:9),
+  "DRA", paste0("DRB", seq_len(9)),
   "DQA1", "DQA2", "DQB1", "DQB2",
   "DPA1", "DPA2", "DPB1", "DPB2",
   "DMA", "DMB", "DOA", "DOB",
@@ -723,7 +724,7 @@ if (getRversion() >= "2.15.1") {
 
   # Handle P-group notation (e.g., "01:01P")
   if (length(field_parts) >= 2) {
-    allele_2f <- paste(field_parts[1:2], collapse = ":")
+    allele_2f <- paste(field_parts[seq_len(2)], collapse = ":")
   } else {
     # Single field (e.g., just "01")
     allele_2f <- field_parts[1]
@@ -761,3 +762,53 @@ if (getRversion() >= "2.15.1") {
   )
 }
 
+
+# Session cache for datasets loaded out of data/. With LazyData on, each
+# dataset was bound once in the namespace and every reference was free. With it
+# off, utils::data() re-reads the .rda on every call, and deepMatchR_eplets is
+# 683,612 rows -- reloading it per call to calculateEpletLoad(),
+# quantifyEpletMismatch(), plotEplets(), calculateAUC() and simulateCohort()
+# turns a free lookup into disk I/O. The dataset is loaded at most once per
+# session instead.
+.dataEnv <- new.env(parent = emptyenv())
+
+#' Load a dataset shipped in `data/`
+#'
+#' `LazyData` is off, as Bioconductor asks, so the datasets in `data/` are not
+#' bound in the package namespace and a bare `deepMatchR_eplets` or a
+#' `deepMatchR::deepMatchR_eplets` would not resolve. This looks in the session
+#' cache, then in the namespace -- which is where the object lives if a
+#' lazy-load database is present -- and falls back to reading it from `data/`.
+#'
+#' The returned object is the cached one, so callers must not modify it in
+#' place. Every current caller wraps it in `data.table::as.data.table()`, which
+#' copies a data.frame; a caller handed a `data.table` should `copy()` it.
+#'
+#' @param name Name of the dataset, e.g. `"deepMatchR_eplets"`.
+#' @return The dataset.
+#' @keywords internal
+#' @noRd
+.pkgData <- function(name) {
+  hit <- get0(name, envir = .dataEnv, ifnotfound = NULL)
+  if (!is.null(hit)) {
+    return(hit)
+  }
+  obj <- tryCatch(
+    get0(name, envir = asNamespace("deepMatchR"), ifnotfound = NULL),
+    error = function(e) NULL
+  )
+  if (is.null(obj)) {
+    env <- new.env(parent = emptyenv())
+    ok <- tryCatch({
+      utils::data(list = name, package = "deepMatchR", envir = env)
+      TRUE
+    }, error = function(e) FALSE)
+    obj <- if (ok) get0(name, envir = env, ifnotfound = NULL) else NULL
+  }
+  if (is.null(obj)) {
+    stop("Dataset '", name, "' could not be loaded. The package data may not ",
+         "be installed correctly.", call. = FALSE)
+  }
+  assign(name, obj, envir = .dataEnv)
+  obj
+}

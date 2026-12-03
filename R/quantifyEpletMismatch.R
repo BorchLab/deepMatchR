@@ -42,7 +42,7 @@ quantifyEpletMismatch <- function(allele1,
   if (identical(allele1, allele2)) return(0L)
   
   # Load & prep
-  eplet_dt <- data.table::as.data.table(deepMatchR_eplets)
+  eplet_dt <- data.table::as.data.table(.pkgData("deepMatchR_eplets"))
   data.table::setkey(eplet_dt, allele)
   
   # Build conjunctive filter

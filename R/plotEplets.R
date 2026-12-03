@@ -41,6 +41,9 @@
 #'   specified parameters.
 #' @importFrom data.table setkey 
 #' @examples
+#' # LazyData is off, so the bundled datasets are loaded with data().
+#' data(deepMatchR_example)
+#'
 #' # The bar and AUC plots need nothing beyond ggplot2
 #' plotEplets(deepMatchR_example[[1]],
 #'            cutoff = 2000,
@@ -73,7 +76,7 @@ plotEplets <- function(result_file,
   if(group_by == "evidence_level") {
     group_by <- "evidence"
   }
-  eplet_data <- data.table::as.data.table(deepMatchR::deepMatchR_eplets)
+  eplet_data <- data.table::as.data.table(.pkgData("deepMatchR_eplets"))
   plot_type <- match.arg(plot_type)
   
   result0 <- if (inherits(result_file, "character")) .loadData(result_file) else result_file
@@ -146,7 +149,7 @@ plotEplets <- function(result_file,
     y.label <- "Proportion of Positive Beads"
     y <- "pp_max"
     data.table::setorder(summary_dt, -pp_max)
-    ranked_data <- summary_dt[1:min(top_eplets, .N)]
+    ranked_data <- summary_dt[seq_len(min(top_eplets, .N))]
     
     plot <- ggplot(ranked_data, aes(x = reorder(eplet, pp_max), 
                                     y = .data[[y]],
@@ -163,7 +166,7 @@ plotEplets <- function(result_file,
     y.label <- "Normalized AUC"
     y <- "norm_AUC"
     data.table::setorder(summary_dt, -norm_AUC)
-    ranked_data <- summary_dt[1:min(top_eplets, .N)]
+    ranked_data <- summary_dt[seq_len(min(top_eplets, .N))]
     
     label.max <- round(max(ranked_data$norm_AUC), 2) - 0.05
     

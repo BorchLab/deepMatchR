@@ -32,6 +32,11 @@ Common examples of broad-to-split relationships:
   \item B5 -> B51, B52
 }
 }
+\examples{
+data(deepMatchR_wmda_splits)
+dim(deepMatchR_wmda_splits)
+head(deepMatchR_wmda_splits, 3)
+}
 \seealso{
 \code{\link{toSerology}}, \code{\link{deepMatchR_wmda_serology}}
 }

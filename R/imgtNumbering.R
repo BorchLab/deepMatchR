@@ -460,7 +460,9 @@ alleleResidues <- function(alleles,
   registry$pos <- as.integer(sub("[A-Z]$", "", registry$eplet))
   registry$aa <- sub("^[0-9]+", "", registry$eplet)
 
-  set.seed(seed)
+  # .withSeed() installs an on.exit in this frame that puts .Random.seed back,
+  # so a reproducible sample here does not reset the caller's RNG stream.
+  .withSeed(seed)
   rows <- lapply(loci, function(L) {
     sub_reg <- registry[registry$locus == L, , drop = FALSE]
     if (nrow(sub_reg) == 0L) {

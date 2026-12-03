@@ -40,6 +40,11 @@ Source is an internal curation aligned to common CREG practice; see the
 - Building summary tables/plots by serology or CREG.
 }
 
+\examples{
+data(deepMatchR_cregs)
+dim(deepMatchR_cregs)
+head(deepMatchR_cregs, 3)
+}
 \seealso{
 \code{\link{deepMatchR_eplets}}, \code{\link{deepMatchR_example}}
 }

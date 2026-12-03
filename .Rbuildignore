@@ -6,3 +6,5 @@
 ^docs$
 ^pkgdown$
 ^\.claude$
+^deepMatchR\.BiocCheck$
+^.*\.Rcheck$

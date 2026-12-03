@@ -69,6 +69,9 @@ This function generates a bar plot of SAB (Single Antigen Beads) or PRA
 It can also plot MFI values over time.
 }
 \examples{
+# LazyData is off, so the bundled datasets are loaded with data().
+data(deepMatchR_example)
+
 # Plot SAB Class I data
 plotAntibodies(deepMatchR_example[[1]], type = "SAB")
 

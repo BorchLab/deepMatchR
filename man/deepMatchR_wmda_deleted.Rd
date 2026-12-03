@@ -39,6 +39,11 @@ Old typings are long-lived: a name withdrawn in 2001 can still be the only
 record of a donor typed that year, so the replacement is often the only way
 to bring an archive forward.
 }
+\examples{
+data(deepMatchR_wmda_deleted)
+dim(deepMatchR_wmda_deleted)
+head(deepMatchR_wmda_deleted, 3)
+}
 \seealso{
 \code{\link{validateAllele}},
   \code{\link{deepMatchR_wmda_alleles}}

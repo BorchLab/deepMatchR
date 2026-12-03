@@ -28,7 +28,8 @@
 #' @param eplet_filter For eplet analysis, the minimum number of times an eplet must appear.
 #' @param top_eplets For eplet analysis, the maximum number of top eplets to display.
 #' @param creg_filter For CREG analysis, the minimum number of times a CREG must appear.
-#' @param serology_filter For serology analysis, a filter to be applied.
+#' @param serology_filter For serology analysis, the minimum number of times a
+#'   serologic antigen must appear.
 #' @param ... Additional arguments passed to the plot theme.
 #'
 #' @return Either a `ggplot` object or a data.frame with AUC results. The data.frame
@@ -36,6 +37,9 @@
 #'   `norm_AUC`, `total_count`, and `loci`.
 #'
 #' @examples
+#' # LazyData is off, so the bundled datasets are loaded with data().
+#' data(deepMatchR_example)
+#'
 #' # Calculate eplet AUC
 #' epletAUC(deepMatchR_example[[1]])
 #'
@@ -71,7 +75,7 @@ calculateAUC <- function(result_file,
   if (tolower(analysis_type) == "eplet") {
     config <- list(
       feature_col = "eplet",
-      data = data.table::as.data.table(deepMatchR::deepMatchR_eplets),
+      data = data.table::as.data.table(.pkgData("deepMatchR_eplets")),
       evidence_level = evidence_level,
       top_eplets = top_eplets,
       default_group_by = "eplet"
@@ -79,13 +83,13 @@ calculateAUC <- function(result_file,
   } else if (tolower(analysis_type) == "creg") {
     config <- list(
       feature_col = "CREG",
-      data = data.table::as.data.table(deepMatchR::deepMatchR_cregs),
+      data = data.table::as.data.table(.pkgData("deepMatchR_cregs")),
       default_group_by = "CREG"
     )
   } else if (tolower(analysis_type) == "serology") {
     config <- list(
       feature_col = "serology",
-      data = data.table::as.data.table(deepMatchR::deepMatchR_cregs),
+      data = data.table::as.data.table(.pkgData("deepMatchR_cregs")),
       default_group_by = "serology"
     )
   } else {
@@ -162,7 +166,7 @@ calculateAUC <- function(result_file,
     plot_data <- analysis_dt
     
     if (analysis_type == "eplet" && !is.null(config$top_eplets)) {
-      top_features_vec <- feature_AUC[order(-norm_AUC)][1:config$top_eplets, get(config$feature_col)]
+      top_features_vec <- feature_AUC[order(-norm_AUC)][seq_len(config$top_eplets), get(config$feature_col)]
       plot_data <- plot_data[get(config$feature_col) %in% top_features_vec]
     }
     

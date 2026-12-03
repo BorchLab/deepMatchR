@@ -4,3 +4,6 @@ docs/
 inst/doc/
 docs
 Rplots.pdf
+*.BiocCheck/
+*.Rcheck/
+*.tar.gz

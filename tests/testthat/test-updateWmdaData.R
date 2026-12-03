@@ -635,7 +635,9 @@ test_that(".parseSerSer joins splits the way the bundled table does", {
 })
 
 test_that("deepMatchR_wmda_splits and .parseSerSer use the same separator", {
-  bundled <- deepMatchR::deepMatchR_wmda_splits
+  # LazyData is off, so `deepMatchR::deepMatchR_wmda_splits` does not resolve
+  # in an installed package -- the datasets are not bound in the namespace.
+  bundled <- deepMatchR:::.pkgData("deepMatchR_wmda_splits")
   multi <- bundled[["splits"]][grepl("[/|]", bundled[["splits"]])]
 
   expect_gt(length(multi), 0L)

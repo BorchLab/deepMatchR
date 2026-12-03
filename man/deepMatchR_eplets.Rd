@@ -49,6 +49,11 @@ HLA allele along with Registry metadata fields commonly used for analysis.
   to clinical validity. Apply your lab’s validation and cutoffs.
 }
 
+\examples{
+data(deepMatchR_eplets)
+dim(deepMatchR_eplets)
+head(deepMatchR_eplets, 3)
+}
 \seealso{
 \code{\link{deepMatchR_cregs}}
 }

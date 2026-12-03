@@ -1,54 +1,63 @@
 Package: deepMatchR
-Title: Deep Learning Models for HLA Matching
+Title: Toolkit for HLA Typing, Matching and Immunogenicity Analysis
 Version: 0.99.0
 Date: 2026-12-02
 Authors@R:
     person(given = "Nick", family = "Borcherding", role = c("aut", "cre"),
            email = "ncborch@gmail.com")
-Description: A set of tools and models for analyzing HLA matching. This includes
-    the identification and quantification of immunogenicity mismatches, the
-    generation of in silico patients based on frequency table, and interaction
-    with common tools in HLA.
+Description: A toolkit for histocompatibility analysis, covering the path from
+    raw typing data to an interpreted result. Reads HLA typing from wide and
+    long tables, GL Strings, HML and serologic records, and assembles it into a
+    genotype object that coerces to a SummarizedExperiment. Provides
+    nomenclature utilities (resolution, validation, P and G groups, NMDP
+    multiple-allele codes), serologic conversion, recipient-donor pairing with
+    graft-versus-host and host-versus-graft directionality, antigen and allele
+    match grades, DPB1 T-cell-epitope permissiveness, amino acid and eplet
+    mismatch load, peptide binding load with an optional deep learning backend,
+    HLA evolutionary divergence, residue dosage and position variability in IMGT
+    numbering, peptide-binding-pocket mismatch, single-antigen-bead and PRA
+    antibody analysis with virtual crossmatch and cPRA, population genetics
+    (allele frequencies, Hardy-Weinberg, haplotypes, linkage disequilibrium),
+    association testing, and generation of in silico cohorts from frequency
+    tables.
 License: MIT + file LICENSE
 Encoding: UTF-8
-LazyData: true
-LazyDataCompression: xz
 biocViews: Software, Genetics, Classification, Annotation, StatisticalMethod,
-    GeneticVariability, DataImport, DataRepresentation
+    GeneticVariability, LinkageDisequilibrium, DataImport, DataRepresentation
 Depends: 
-	R (>= 4.1.0)
+    R (>= 4.6.0)
 Imports:
-	data.table,
-	ggplot2,
-	grDevices,
-	immReferent,
-	memoise,
-	methods,
-	parallel,
-	pwalign,
-	S4Vectors,
-	stats,
-	SummarizedExperiment,
-	tools,
-	utils
+    data.table,
+    ggplot2,
+    grDevices,
+    immReferent (>= 1.1.1),
+    memoise,
+    methods,
+    parallel,
+    pwalign,
+    S4Vectors,
+    stats,
+    SummarizedExperiment,
+    tools,
+    utils
 Suggests:
-	basilisk,
-	BiocStyle,
-	Biostrings,
-	directlabels,
-	knitr,
-	patchwork,
-	pkgdown,
-	readxl,
-	reticulate,
-	rmarkdown,
-	roxygen2 (>= 8.0.0),
-	spelling,
-	survival,
-	testthat (>= 3.0.0),
-	treemapify,
-	withr,
-	xml2
+    basilisk,
+    BiocStyle,
+    Biostrings,
+    directlabels,
+    knitr,
+    patchwork,
+    pkgdown,
+    readxl,
+    reticulate,
+    rmarkdown,
+    roxygen2 (>= 8.0.0),
+    spelling,
+    survival,
+    testthat (>= 3.0.0),
+    treemapify,
+    withr,
+    xml2
 SystemRequirements: Python (optional, via basilisk; only for the
     mhcnuggets backend)
 VignetteBuilder: knitr

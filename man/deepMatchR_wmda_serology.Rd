@@ -33,6 +33,11 @@ The mapping prioritizes serology assignments in this order:
   \item Expert assignments
 }
 }
+\examples{
+data(deepMatchR_wmda_serology)
+dim(deepMatchR_wmda_serology)
+head(deepMatchR_wmda_serology, 3)
+}
 \seealso{
 \code{\link{toSerology}}, \code{\link{updateWmdaData}},
   \code{\link{deepMatchR_wmda_splits}}, \code{\link{deepMatchR_wmda_pgroups}}

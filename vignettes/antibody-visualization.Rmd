@@ -25,7 +25,13 @@ knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>",
   fig.width = 10,
-  fig.height = 8
+  fig.height = 8,
+  # rmarkdown defaults fig.retina to 2, which renders every raster at double
+  # resolution and roughly quadruples the base64 bytes embedded in the HTML.
+  # This article is almost entirely plots, and the doubling put the built
+  # vignette at 3.4 MB on its own -- over half of Bioconductor's 5 MB source
+  # tarball guidance for the whole package. At 1 it is 1.9 MB.
+  fig.retina = 1
 )
 library(BiocStyle)
 ```
@@ -287,6 +293,37 @@ plotAntibodies(
   add_table = FALSE
 )
 ```
+
+# Convenience Wrappers
+
+Four exported functions are thin wrappers that pin one argument of a more
+general function, so a call reads as the thing you meant rather than as a
+configuration of something else.
+
+`plotSAB()` and `plotPRA()` are `plotAntibodies()` with `type` fixed:
+
+```{r wrappers-plot, eval=FALSE}
+# These two pairs are equivalent.
+plotSAB(sab_data)
+plotAntibodies(sab_data, type = "SAB")
+
+plotPRA(pra_data)
+plotAntibodies(pra_data, type = "PRA")
+```
+
+`serologyAUC()` and `cregAUC()` stand in the same relation to
+`calculateAUC()`, grouping the reactivity curve by serologic antigen or by CREG
+rather than by eplet. Both take the grouping threshold as their second
+argument:
+
+```{r wrappers-auc, eval=FALSE}
+serologyAUC(result_file, serology_filter = 3)
+cregAUC(result_file, creg_filter = 3)
+```
+
+The filter is a minimum group size: a serologic antigen or CREG represented by
+fewer beads than this is dropped, because an area under a curve drawn through
+one or two points is not a measurement worth reporting.
 
 # Function Reference
 

@@ -30,6 +30,11 @@ P-group notation (e.g., `"A*01:01P"`) indicates that multiple alleles share
 the same protein sequence in the antigen recognition domain. This table
 maps P-groups to their representative reference alleles for serology lookup.
 }
+\examples{
+data(deepMatchR_wmda_pgroups)
+dim(deepMatchR_wmda_pgroups)
+head(deepMatchR_wmda_pgroups, 3)
+}
 \seealso{
 \code{\link{toSerology}}, \code{\link{deepMatchR_wmda_serology}}
 }

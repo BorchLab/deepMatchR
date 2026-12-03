@@ -24,7 +24,10 @@ knitr::opts_chunk$set(
   warning = FALSE,
   tidy = FALSE,
   collapse = TRUE,
-  comment = "#>"
+  comment = "#>",
+  # See the note in antibody-visualization.Rmd: the default of 2 quadruples the
+  # embedded figure bytes for no visible gain at normal zoom.
+  fig.retina = 1
 )
 library(BiocStyle)
 
@@ -133,6 +136,44 @@ rgeno <- hlaGeno(recipient)
 dgeno <- hlaGeno(donor)
 ```
 
+## Inspecting a Genotype
+
+Reach for the accessors rather than the object's internals. They are the
+supported interface, and they answer questions the wide layout cannot express
+on its own.
+
+```{r accessors}
+geno <- hlaGeno(data.frame(
+  A_1 = "A*01:01",             A_2 = "A*02:01",
+  B_1 = "B*07:02",             B_2 = "B*07:02",
+  DRB1_1 = "DRB1*15:01/DRB1*15:03", DRB1_2 = "DRB1*04:01",
+  stringsAsFactors = FALSE
+))
+
+hlaLoci(geno)
+hlaSamples(geno)
+```
+
+`isHomozygous()` reports per locus, and distinguishes "the two copies agree"
+from "we cannot tell":
+
+```{r accessors-homozygous}
+isHomozygous(geno)
+```
+
+B is homozygous. DRB1 is `NA` rather than `FALSE`, because one of its copies is
+an ambiguity list -- the answer is genuinely unknown, and reporting `FALSE`
+would be a guess. `isAmbiguous()` says which copy is the unresolved one:
+
+```{r accessors-ambiguous}
+isAmbiguous(geno)
+typingResolution(geno)
+```
+
+`typingResolution()` is per copy too, so a cohort with serologic DQ alongside
+NGS-typed A, B and C reports honestly instead of collapsing to one number for
+the sample.
+
 ## Reading Other Formats
 
 `loadHLA()` reads typing files and scores the format rather than guessing at
@@ -147,6 +188,54 @@ container, which carries GL Strings inside it. `registerHLAFormat()` adds a
 site's own export without waiting for a package release, which is worth more
 than a drawer of half-tested vendor readers for formats that have no published
 specification.
+
+## GL Strings
+
+A GL String is the ASHI/IHIWS way of writing a genotype as text, and it is what
+HML carries internally. The operators are read in precedence order: `/` is
+ambiguity within a copy, `+` joins the copies at a locus, `^` joins loci, `~`
+marks phase and `|` separates whole alternative genotypes.
+
+```{r glstring-parse}
+gl <- paste0("HLA-A*01:01+HLA-A*02:01^",
+             "HLA-B*07:02+HLA-B*44:02^",
+             "HLA-DRB1*15:01+HLA-DRB1*04:01")
+head(as.data.frame(parseGLString(gl)), 4)
+```
+
+`asGLString()` goes back the other way, and keeps an ambiguity list intact:
+
+```{r glstring-write}
+asGLString(geno)
+```
+
+Two of the five operators have no column to live in, because a table with one
+row per copy cannot hold them. They are carried as attributes instead, so
+nothing is lost silently.
+
+`|` lists alternative whole genotypes. The parse keeps the **first** one and
+records how many were offered:
+
+```{r glstring-genotype-list}
+amb <- parseGLString("HLA-A*01:01+HLA-A*02:01|HLA-A*01:02+HLA-A*02:05")
+attr(amb, "n_genotypes")
+```
+
+Two genotypes were given and the rows describe the first. Check this attribute
+before treating a parsed GL String as a single typing; if you need the other
+alternatives, split the string on `|` yourself and parse each piece.
+
+`~` marks phase, which is kept as haplotype labels in the `phase` attribute:
+
+```{r glstring-phase}
+ph <- parseGLString("HLA-A*01:01~HLA-B*07:02+HLA-A*02:01~HLA-B*44:02")
+attr(ph, "phase")
+```
+
+The four rows are A and B at two copies each, and `h1`/`h2` say which
+haplotype each one came from -- so A\*01:01 travels with B\*07:02. The `copy`
+column alone could not tell you that, since copy number is a slot and not a
+chromosome.
 
 ## Allele Names
 

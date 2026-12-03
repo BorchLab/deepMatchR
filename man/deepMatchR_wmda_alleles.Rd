@@ -36,6 +36,11 @@ is not necessarily invalid -- it may postdate the snapshot -- which is why
 \code{\link{validateAllele}} reports the release it checked against and
 \code{\link{updateWmdaData}} can refresh it.
 }
+\examples{
+data(deepMatchR_wmda_alleles)
+dim(deepMatchR_wmda_alleles)
+head(deepMatchR_wmda_alleles, 3)
+}
 \seealso{
 \code{\link{validateAllele}},
   \code{\link{deepMatchR_wmda_deleted}}

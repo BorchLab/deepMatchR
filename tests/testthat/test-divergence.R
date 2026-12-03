@@ -337,3 +337,47 @@ test_that("divergence on real alleles lands in the published range", {
   dr <- hlaDivergence(c("DRB1*01:01", "DRB1*15:01"), verbose = FALSE)
   expect_true(dr > 1 && dr < 40, info = paste("dr =", dr))
 })
+
+# ---------------------------------------------------------------------------
+# Cross-validation against hlabud
+# ---------------------------------------------------------------------------
+
+# hlabud::hla_divergence() sums the same Grantham distances over the same IMGT
+# positions, so the numerators agree exactly. What differs is the denominator:
+# hlabud divides by ncol() of the whole alignment -- 384 columns for A, which
+# includes the n24..n1 leader peptide and everything out to position 350 --
+# while deepMatchR divides by the number of antigen-binding-domain positions it
+# actually compared (182 for class I, 94 for class II), which is the published
+# Pierini & Lenz definition of HED as a per-site mean over the peptide-binding
+# domain. hlabud keeps the full-alignment denominator even when its `positions`
+# argument restricts the sum, so its restricted answers are not per-site means
+# of the restricted domain.
+#
+# Verified against hlabud 1.0.0 (IPD-IMGT/HLA via hla_alignments()): for each
+# pair below, hla_divergence(positions = 1:182) * 384 / 182 reproduced the
+# deepMatchR value to every printed digit, and the Grantham sum over the ABD is
+# an integer -- so these expectations are written as that exact rational.
+test_that("divergence matches hlabud over the same domain", {
+  testthat::skip_on_cran()
+  .resetNumberingCaches()
+  on.exit(.resetNumberingCaches(), add = TRUE)
+  ok <- tryCatch({
+    deepMatchR:::.getIMGTSequences("PROT", use_cache = TRUE)
+    TRUE
+  }, error = function(e) FALSE)
+  testthat::skip_if_not(isTRUE(ok), "IMGT/HLA protein set is not available")
+
+  # Class I: Grantham sum over 182 ABD positions.
+  expect_equal(hlaDivergence(c("A*01:01", "A*02:01"), verbose = FALSE), 1901 / 182)
+  expect_equal(hlaDivergence(c("A*02:01", "A*03:01"), verbose = FALSE), 1163 / 182)
+  expect_equal(hlaDivergence(c("A*01:01", "A*24:02"), verbose = FALSE), 1920 / 182)
+  expect_equal(hlaDivergence(c("B*07:02", "B*44:02"), verbose = FALSE), 2588 / 182)
+  expect_equal(hlaDivergence(c("B*07:02", "B*07:05"), verbose = FALSE),   23 / 182)
+  expect_equal(hlaDivergence(c("B*08:01", "B*15:01"), verbose = FALSE), 1704 / 182)
+  expect_equal(hlaDivergence(c("C*07:01", "C*04:01"), verbose = FALSE), 1334 / 182)
+
+  # Class II: Grantham sum over 94 ABD positions.
+  expect_equal(hlaDivergence(c("DRB1*01:01", "DRB1*15:01"), verbose = FALSE),  725 / 94)
+  expect_equal(hlaDivergence(c("DRB1*03:01", "DRB1*04:01"), verbose = FALSE), 1074 / 94)
+  expect_equal(hlaDivergence(c("DQB1*02:01", "DQB1*06:02"), verbose = FALSE), 1728 / 94)
+})

@@ -1,6 +1,6 @@
 # deepMatchR
 
-Tools for HLA Testing and Matching
+Toolkit for HLA Typing, Matching and Immunogenicity Analysis
 
 <!-- badges: start -->
 [![R-CMD-check](https://github.com/BorchLab/deepMatchR/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/BorchLab/deepMatchR/actions/workflows/R-CMD-check.yaml)

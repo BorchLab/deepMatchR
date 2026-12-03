@@ -71,7 +71,8 @@ or a custom palette function. Defaults to `"spectral"`.}
 
 \item{creg_filter}{For CREG analysis, the minimum number of times a CREG must appear.}
 
-\item{serology_filter}{For serology analysis, a filter to be applied.}
+\item{serology_filter}{For serology analysis, the minimum number of times a
+serologic antigen must appear.}
 
 \item{...}{Additional arguments passed to the plot theme.}
 }
@@ -91,6 +92,9 @@ Depending on user arguments, it can either generate a ggplot or return
 the AUC results as a data.frame.
 }
 \examples{
+# LazyData is off, so the bundled datasets are loaded with data().
+data(deepMatchR_example)
+
 # Calculate eplet AUC
 epletAUC(deepMatchR_example[[1]])
 

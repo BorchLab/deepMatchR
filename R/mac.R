@@ -161,15 +161,17 @@ updateMACData <- function(cache_dir = NULL, url = NULL, force = FALSE,
 #' Parse the MAC registry text
 #'
 #' @description
-#' Both published spellings are read. The header says which:
+#' Both published spellings are read, and the header row says which. The
+#' columns are tab-separated in the files themselves; they are shown here
+#' separated by spaces so that this page contains no literal tabs:
 #'
 #' ```
 #' "LAST UPDATED: 12/03/26"
-#' *	CODE	SUBTYPE          <- alpha.v3.txt, three columns
+#' *  CODE  SUBTYPE    <- alpha.v3.txt, three tab-separated columns
 #' ```
 #' ```
 #' "LAST UPDATED: 09/30/20"
-#' CODE	SUBTYPE              <- numer.v3.txt, two columns
+#' CODE  SUBTYPE       <- numer.v3.txt, two tab-separated columns
 #' ```
 #'
 #' The `*` column marks codes whose subtype list holds complete designations

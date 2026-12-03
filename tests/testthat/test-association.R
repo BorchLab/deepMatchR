@@ -190,6 +190,44 @@ test_that("the likelihood ratio test agrees with Wald on a strong effect", {
   expect_true(all(lrt$statistic >= 0, na.rm = TRUE))
 })
 
+test_that(".cleanLRT clamps noise and rejects a real negative", {
+  # A likelihood ratio statistic cannot be negative, so a value a hair below
+  # zero is floating-point noise. This is not hypothetical: the B-locus
+  # negative controls above give a statistic of 1.4e-14 on Linux and a
+  # slightly negative one on macOS and Windows, which failed the suite on two
+  # of three platforms until this clamp existed.
+  expect_identical(deepMatchR:::.cleanLRT(-1e-14), 0)
+  expect_identical(deepMatchR:::.cleanLRT(1.42e-14), 1.42e-14)
+  expect_identical(deepMatchR:::.cleanLRT(0), 0)
+  expect_identical(deepMatchR:::.cleanLRT(44.17), 44.17)
+
+  # The tolerance is relative to the scale it is given, because the deviance
+  # scale depends on the data.
+  expect_identical(deepMatchR:::.cleanLRT(-1e-5, scale = 1e4), 0)
+  expect_true(is.na(deepMatchR:::.cleanLRT(-1e-5, scale = 1)))
+
+  # A value well below zero means the fit never reached the better
+  # likelihood. That is not a statistic to report.
+  expect_true(is.na(deepMatchR:::.cleanLRT(-3)))
+  expect_true(is.na(deepMatchR:::.cleanLRT(NA_real_)))
+  expect_true(is.na(deepMatchR:::.cleanLRT(NaN)))
+  expect_true(is.na(deepMatchR:::.cleanLRT(Inf)))
+  expect_true(is.na(deepMatchR:::.cleanLRT(numeric(0))))
+})
+
+test_that("a null-effect feature gives exactly zero, not a signed epsilon", {
+  lrt <- hlaAssociation(.assocGeno(), .assocOutcome(), min_count = 3L,
+                        test = "lrt", verbose = FALSE)
+  # The B locus is uncorrelated with the outcome by construction, so its
+  # statistic is numerically zero. What matters is that it is never negative
+  # and its p-value stays inside [0, 1] whatever the platform's BLAS does.
+  b <- lrt[startsWith(lrt$allele, "B*"), ]
+  expect_true(nrow(b) > 0L)
+  expect_true(all(b$statistic >= 0))
+  expect_true(all(b$p_value >= 0 & b$p_value <= 1))
+  expect_true(all(b$p_value > 0.99))
+})
+
 test_that("the likelihood ratio test works for a continuous outcome", {
   geno <- .assocGeno()
   y <- c(rep(c(10, 11, 12), 10), rep(c(1, 2, 3), 10))

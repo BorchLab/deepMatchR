@@ -1,0 +1,376 @@
+---
+title: "Population Genetics & Association Testing"
+author:
+- name: Nick Borcherding
+  affiliation: Washington University in St. Louis, School of Medicine, St. Louis, MO, USA
+date: 'Compiled: `r format(Sys.Date(), "%B %d, %Y")`'
+output:
+  BiocStyle::html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+package: deepMatchR
+vignette: >
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteIndexEntry{Population Genetics & Association Testing}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, echo=FALSE, results="hide", message=FALSE}
+knitr::opts_chunk$set(
+  error = FALSE,
+  message = FALSE,
+  warning = FALSE,
+  tidy = FALSE,
+  collapse = TRUE,
+  comment = "#>"
+)
+library(BiocStyle)
+```
+
+# Introduction
+
+HLA loci are not ordinary genetic markers. They are hyper-polymorphic, they
+sit in strong linkage disequilibrium with each other, and typing data arrives
+incomplete in ways that change a denominator. Each of those facts shows up as
+a deliberate choice in the functions below, and each choice is worth knowing
+about before you read a p-value off one of them.
+
+```{r load-package}
+library(deepMatchR)
+```
+
+We will work with a simulated cohort, so nothing in this article needs network
+access.
+
+```{r cohort}
+set.seed(42)
+cohort <- simulateCohort(n = 200, loci = c("A", "B", "DRB1"), verbose = FALSE)
+cohort
+```
+
+# Allele Frequencies
+
+```{r allele-freq}
+freq <- alleleFrequency(cohort, loci = "A", verbose = FALSE)
+head(freq, 8)
+```
+
+Two details matter here.
+
+The interval is a Wilson score interval, not a Wald one. Most HLA allele
+frequencies are small, and a Wald interval on a count of 2 out of 400
+chromosomes extends below zero -- reporting a negative frequency bound is
+worse than reporting a slightly conservative one.
+
+```{r allele-freq-ci}
+# Even the rarest alleles have a lower bound above zero.
+tail(freq[, c("allele", "count", "frequency", "conf_low", "conf_high")], 4)
+```
+
+And the denominator is chromosomes actually observed, which is why
+`n_chromosomes` is a column rather than something you are expected to infer. A
+sample with one resolved allele at a locus contributes one chromosome; a sample
+with none contributes nothing.
+
+```{r allele-freq-denominator}
+partial <- hlaGeno(data.frame(
+  A_1 = c("A*01:01", "A*02:01", "A*02:01"),
+  A_2 = c("A*02:01", NA, NA)
+))
+alleleFrequency(partial, verbose = FALSE)
+```
+
+Four resolved calls, not six. Changing the resolution changes the grain:
+
+```{r allele-freq-resolution}
+alleleFrequency(cohort, loci = "A", at_resolution = 1L, verbose = FALSE)
+```
+
+# Hardy-Weinberg Equilibrium
+
+```{r hwe}
+hweTest(cohort, n_sim = 2000, seed = 1, verbose = FALSE)
+```
+
+The default is a Monte Carlo exact test, and the reason is arithmetic. A locus
+with `k` observed alleles has `k(k+1)/2` genotype classes: at 50 alleles that
+is 1,275 classes for a couple of hundred samples, so almost every expected
+count is well below one and the chi-square approximation has nothing left to
+stand on. The exact test instead conditions on the observed allele counts and
+asks how unusual the observed genotype array is among arrays with the same
+counts.
+
+The chi-square test is available, and says when it should not be trusted:
+
+```{r hwe-chisq}
+many_alleles <- hlaGeno(data.frame(
+  A_1 = paste0("A*", sprintf("%02d", 1:10), ":01"),
+  A_2 = paste0("A*", sprintf("%02d", 11:20), ":01")
+))
+hweTest(many_alleles, method = "chisq")
+```
+
+Observed and expected heterozygosity come back alongside the p-value, which is
+usually the more informative pair. `exp_het` is Nei's unbiased estimator, so a
+small cohort is not reported as more homozygous than it is. Only samples with
+two resolved alleles can form a genotype, so `n_samples` will sit below the
+cohort size whenever typing is incomplete.
+
+# Haplotypes and Linkage Disequilibrium
+
+Phase is not observed in typing data: a sample heterozygous at both loci is
+consistent with two different haplotype pairs, so two-locus haplotype
+frequencies have to be estimated rather than counted. `hlaHaplotypes()` does
+that by EM.
+
+```{r haplotypes}
+hap <- hlaHaplotypes(cohort, loci = c("A", "B"), verbose = FALSE)
+head(hap, 8)
+attr(hap, "n_samples")
+```
+
+A case where the answer is checkable: make every sample homozygous at one
+locus and phase is determined, so EM has to agree with plain counting.
+
+```{r haplotypes-known}
+known_phase <- hlaGeno(data.frame(
+  A_1 = c("A*01:01", "A*02:01", "A*01:01", "A*03:01"),
+  A_2 = c("A*02:01", "A*02:01", "A*03:01", "A*03:01"),
+  B_1 = c("B*07:02", "B*07:02", "B*08:01", "B*08:01"),
+  B_2 = c("B*07:02", "B*07:02", "B*08:01", "B*08:01")
+))
+hlaHaplotypes(known_phase, loci = c("A", "B"), verbose = FALSE)
+```
+
+`hlaLD()` builds the disequilibrium measures on top, for every pair among the
+requested loci.
+
+```{r ld}
+hlaLD(cohort, verbose = FALSE)
+```
+
+`r2` and `D'` are defined for a *pair of alleles*. With 30 alleles at one locus
+and 50 at the other there are 1,500 such pairs, so a single number per locus
+pair has to be a summary. Two are given:
+
+* `wn` is Cramer's V on the haplotype table -- 0 at equilibrium, 1 when one
+  locus determines the other. This is the measure to compare across locus
+  pairs with different allele counts.
+* `dprime` is Hedrick's multi-allelic D': the allele-pair values weighted by
+  the product of their marginal frequencies, so it lands on the scale people
+  already have intuitions for.
+
+For *which* alleles travel together -- usually the interesting question --
+use `detail = TRUE`:
+
+```{r ld-detail}
+detail <- hlaLD(cohort, loci = c("A", "B"), detail = TRUE, verbose = FALSE)
+head(detail[order(-abs(detail$d)), ], 8)
+```
+
+A perfect-linkage sanity check, where every measure should be 1:
+
+```{r ld-perfect}
+linked <- hlaGeno(data.frame(
+  A_1 = c("A*01:01", "A*01:01", "A*02:01", "A*02:01"),
+  A_2 = c("A*02:01", "A*01:01", "A*02:01", "A*02:01"),
+  B_1 = c("B*08:01", "B*08:01", "B*44:02", "B*44:02"),
+  B_2 = c("B*44:02", "B*08:01", "B*44:02", "B*44:02")
+))
+hlaLD(linked, loci = c("A", "B"), verbose = FALSE)
+```
+
+Note that the measures run over the complete grid of allele combinations, not
+only the haplotypes that were seen. A combination estimated at zero is not
+missing data -- it is a haplotype that should have occurred and did not, which
+is exactly where negative disequilibrium lives.
+
+# Evolutionary Divergence
+
+HLA evolutionary divergence (HED) is a per-individual measure: the Grantham
+distance between the two alleles a person carries, averaged over the
+antigen-binding domain. A homozygote is the floor at zero; the further apart
+the two molecules are, the wider the peptide repertoire the person can
+present. It has become a biomarker in transplant outcome and in
+checkpoint-inhibitor response.
+
+```{r divergence}
+pts <- hlaGeno(data.frame(
+  A_1 = c("A*01:01", "A*02:01", "A*02:01"),
+  A_2 = c("A*02:01", "A*02:01", "A*03:01"),
+  B_1 = c("B*07:02", "B*08:01", "B*07:02"),
+  B_2 = c("B*44:02", "B*08:01", "B*07:02")
+))
+hlaDivergence(pts, verbose = FALSE)
+```
+
+`n_compared` is the number of positions that actually went into each average,
+and it is returned rather than hidden because many IMGT protein entries are
+translations of exon 2 alone. Comparing two samples whose `n_compared` differ
+widely is comparing two different averages.
+
+The class-wide and overall summaries are what the literature usually reports:
+
+```{r divergence-class}
+hlaDivergence(pts, aggregate = "class", verbose = FALSE)
+hlaDivergence(pts, aggregate = "mean", verbose = FALSE)
+```
+
+Two alleles can be compared directly, which is the primitive underneath:
+
+```{r divergence-pair}
+hlaDivergence(c("B*07:02", "B*44:02"), verbose = FALSE)
+hlaDivergence(c("B*07:02", "B*07:05"), verbose = FALSE)
+hlaDivergence(c("B*07:02", "B*07:02"), verbose = FALSE)
+```
+
+One behaviour to be aware of: a locus with one resolved allele and an
+unreported second slot returns `NA`, not 0. Treating the missing slot as a copy
+of the reported one would put that sample at the bottom of the scale -- the
+most conserved individual in the cohort -- purely because of a gap in its
+typing. The `status` column names those samples.
+
+```{r divergence-incomplete}
+hlaDivergence(partial, verbose = FALSE)
+```
+
+# Association Testing
+
+`hlaAssociation()` scans features against an outcome. Start at the allele
+level, which needs no sequence data at all.
+
+```{r assoc-setup}
+set.seed(7)
+outcome <- rbinom(length(hlaSamples(cohort)), 1, 0.35)
+head(hlaAssociation(cohort, outcome, min_count = 10, verbose = FALSE), 6)
+```
+
+The outcome's type picks the model: numeric is linear regression, logical or
+0/1 is logistic, and a `survival::Surv` object is Cox proportional hazards.
+Covariates come from a data.frame or from the object's own metadata.
+
+```{r assoc-covariates}
+hlaMeta(cohort) <- data.frame(
+  age = round(rnorm(length(hlaSamples(cohort)), 50, 12)),
+  row.names = hlaSamples(cohort)
+)
+head(hlaAssociation(cohort, outcome, covariates = "age", min_count = 10,
+                    verbose = FALSE), 4)
+```
+
+An outcome vector is taken in the object's sample order. If you are at all
+unsure of that order, name it or put it in the metadata -- both are matched by
+sample id:
+
+```{r assoc-named}
+names(outcome) <- hlaSamples(cohort)
+head(hlaAssociation(cohort, outcome, min_count = 10, verbose = FALSE), 3)
+```
+
+## Fine Mapping
+
+`level = "residue"` moves from alleles to amino acids, over the dosage matrix
+`hlaDosage()` builds. When several alleles share the residue that drives an
+association, the residue term is the one that replicates.
+
+```{r assoc-residue}
+head(hlaAssociation(cohort, outcome, level = "residue", loci = "DRB1",
+                    positions = c(11, 13, 57, 71, 86), min_count = 10,
+                    verbose = FALSE), 6)
+```
+
+`level = "position"` asks whether a position matters at all, by likelihood
+ratio against a model with no residue terms. Residue dosages at one position
+are collinear -- they sum to the typed copy number -- so the most common
+residue is held out as a reference and the test carries `df` equal to the
+number of remaining residues.
+
+```{r assoc-position}
+hlaAssociation(cohort, outcome, level = "position", loci = "DRB1",
+               positions = c(11, 13, 57, 71, 86), min_count = 10,
+               verbose = FALSE)
+```
+
+## Reading the Output Honestly
+
+Three columns exist to stop a scan from flattering itself.
+
+`n_carriers` and the `min_count` floor: a feature a handful of samples carry
+produces a large estimate with a standard error to match, and scanning
+thousands of those is how a scan manufactures a hit. Features below the floor
+are skipped and counted:
+
+```{r assoc-skipped}
+res <- hlaAssociation(cohort, outcome, min_count = 10, verbose = FALSE)
+attr(res, "n_skipped")
+attr(res, "family")
+```
+
+`n`: incomplete typing means different features were fit on different subsets,
+because a sample whose locus did not resolve drops out of that locus's models
+only. Rows with very different `n` are different analyses.
+
+`p_adj`: the number of tests is the number of features, which you did not
+choose. The adjustment runs over every feature tested, not over the rows you
+happen to look at.
+
+# Function Reference
+
+## alleleFrequency()
+
+| Argument | Description |
+|---|---|
+| `x` | An `hla_genotype` or `hla_pairs` object |
+| `loci` | Loci to tabulate |
+| `at_resolution` | Field count to truncate to before counting |
+| `conf_level` | Coverage of the Wilson interval |
+| `min_count` | Drop alleles seen fewer than this many times |
+
+## hweTest()
+
+| Argument | Description |
+|---|---|
+| `method` | `"exact"` (default) or `"chisq"` |
+| `n_sim` | Permutations for the exact test |
+| `seed` | Makes the Monte Carlo p-value reproducible |
+
+## hlaHaplotypes()
+
+| Argument | Description |
+|---|---|
+| `loci` | Exactly two loci |
+| `tol`, `max_iter` | EM convergence tolerance and cap |
+| `min_freq` | Drop haplotypes below this frequency from the output |
+
+## hlaLD()
+
+| Argument | Description |
+|---|---|
+| `loci` | Every pair among these loci is scored |
+| `detail` | One row per haplotype rather than per locus pair |
+
+## hlaDivergence()
+
+| Argument | Description |
+|---|---|
+| `metric` | `"grantham"` (default) or `"hamming"` |
+| `domain` | `"abd"` (default) or `"all"` |
+| `aggregate` | `"none"` (default), `"class"` or `"mean"` |
+
+## hlaAssociation()
+
+| Argument | Description |
+|---|---|
+| `outcome` | Vector, named vector, `hlaMeta()` column name, or `Surv` |
+| `level` | `"allele"` (default), `"residue"` or `"position"` |
+| `covariates` | A data.frame, or `hlaMeta()` column names |
+| `test` | `"wald"` (default) or `"lrt"` |
+| `min_count` | Minimum samples on each side of a feature |
+| `correction` | Any `p.adjust()` method, or `"none"` |
+
+# Session Info
+
+```{r sessioninfo}
+sessionInfo()
+```

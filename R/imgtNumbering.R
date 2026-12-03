@@ -490,10 +490,24 @@ alleleResidues <- function(alleles,
 
 #' The bundled eplet registry as a plain data.frame
 #'
+#' @description
+#' Cached, because the registry is ~680,000 rows and both the numbering check
+#' and [deconvoluteEplets()] want the whole thing. Reloading it per call made
+#' a handful of deconvolution calls take minutes. [clearSequenceCache()]
+#' empties this along with the rest.
+#'
 #' @keywords internal
 #' @noRd
 .loadEpletRegistry <- function() {
+  if (!is.null(.imgtNumEnv[["eplet_registry"]])) {
+    return(.imgtNumEnv[["eplet_registry"]])
+  }
   e <- new.env(parent = emptyenv())
   utils::data("deepMatchR_eplets", package = "deepMatchR", envir = e)
-  as.data.frame(get("deepMatchR_eplets", envir = e))
+  out <- as.data.frame(get("deepMatchR_eplets", envir = e))
+  # The two-field key every consumer matches on, computed once: truncating
+  # 680,000 allele names is not free, and it is the same answer every time.
+  out$key <- .truncateAllele(out$allele, 2L)
+  .imgtNumEnv[["eplet_registry"]] <- out
+  out
 }

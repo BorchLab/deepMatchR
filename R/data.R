@@ -207,3 +207,52 @@
 #' @seealso \code{\link{toSerology}}, \code{\link{deepMatchR_wmda_serology}}
 #' @keywords datasets HLA WMDA P-group
 "deepMatchR_wmda_pgroups"
+
+
+#' HLA-DPB1 T-Cell Epitope Group Assignments
+#'
+#' The reference assignment of HLA-DPB1 alleles to T-cell-epitope (TCE)
+#' immunogenicity groups, used by \code{\link{dpb1TCE}} to classify a DPB1
+#' mismatch as permissive or non-permissive. Group 1 is the most immunogenic
+#' and group 3 the least.
+#'
+#' @format A `data.table` with one row per two-field DPB1 protein:
+#' \describe{
+#'   \item{allele}{`character`. Two-field protein name, e.g. `"DPB1*04:01"`.}
+#'   \item{tce_group}{`integer`. TCE group, 1, 2 or 3.}
+#'   \item{core}{`character`. For group 3 only, `"core"` or `"non-core"`;
+#'     `NA` for groups 1 and 2.}
+#' }
+#'
+#' The IPD-IMGT/HLA release the table was built from is on the
+#' `imgt_version` attribute.
+#'
+#' @details
+#' The assignments are read from IPD-IMGT/HLA and are not derivable from the
+#' allele name or from the sequence by any publicly specified rule, which is
+#' why they are tabulated rather than computed. The table is stored at
+#' two-field (protein) grain because the assignment is constant within a
+#' protein -- the build script checks that rather than assuming it.
+#'
+#' Null alleles are deliberately absent. They express no protein and carry no
+#' group, and \code{\link{dpb1TCE}} recognises them from the `N` suffix on the
+#' full allele name, which keeps working for null alleles added after this
+#' snapshot.
+#'
+#' The `core` / `non-core` split on group 3 comes from version 3.0 of the
+#' algorithm. It is carried here as data; \code{\link{dpb1TCE}} implements
+#' version 2.0 and does not use it to classify.
+#'
+#' @source IPD-IMGT/HLA, `tce/dpb_tce.csv`
+#'   (\url{https://github.com/ANHIG/IMGTHLA/tree/Latest/tce}). Built by
+#'   `data-raw/build-dpb1-tce.R`.
+#'
+#' @references
+#' Fleischhauer K, Shaw BE, Gooley T, et al. (2012). Effect of T-cell-epitope
+#' matching at HLA-DPB1 in recipients of unrelated-donor haemopoietic-cell
+#' transplantation: a retrospective study. *Lancet Oncology* 13:366-374.
+#'
+#' @usage data(deepMatchR_dpb1_tce)
+#' @seealso \code{\link{dpb1TCE}}
+#' @keywords datasets HLA DPB1 TCE
+"deepMatchR_dpb1_tce"

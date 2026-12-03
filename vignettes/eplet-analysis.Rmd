@@ -159,6 +159,58 @@ calculateEpletLoad(rgeno, dgeno, reactivity_filter = "Confirmed")
 calculateEpletLoad(rgeno, dgeno, evidence_level = NULL)
 ```
 
+# Working Backwards from a Serum
+
+Everything above runs forwards: given two alleles, which eplets differ.
+`deconvoluteEplets()` runs the question backwards. Given a single-antigen bead
+result, which eplets would account for the pattern of reactivity the serum
+actually produced?
+
+```{r deconvolute}
+data(deepMatchR_example)
+sab <- deepMatchR_example[["ClassI_example"]]
+
+deconvoluteEplets(sab, cutoff = 2000, top = 8, verbose = FALSE)
+```
+
+Each eplet gets a two-by-two table of beads -- positive or negative, carrying
+the eplet or not. `sensitivity` is the share of positive beads it covers and
+`specificity` the share of negative beads it correctly leaves out; the p-value
+is the one-sided Fisher exact test on that table.
+
+An eplet that explains a serum completely sits at sensitivity 1 and
+specificity 1. In practice the top of the table is a *set* of eplets that
+co-occur on the same alleles and that this panel cannot separate -- which is
+information rather than a failure. It says what the assay can and cannot
+resolve, and nothing here establishes which eplet the antibody actually binds.
+
+The cut-off is the main lever. Raising it keeps only the strongest beads
+positive, which usually sharpens specificity and costs sensitivity:
+
+```{r deconvolute-cutoff}
+strict <- deconvoluteEplets(sab, cutoff = 8000, top = 5, verbose = FALSE)
+strict[, c("eplet", "n_alleles", "sensitivity", "specificity", "p_value")]
+```
+
+`min_alleles` is worth keeping above two. An eplet carried by one or two panel
+alleles cannot be told apart from the alleles themselves by this test, so it
+will rank on the strength of a single bead.
+
+```{r deconvolute-min-alleles}
+deconvoluteEplets(sab, min_alleles = 15L, top = 5,
+                  verbose = FALSE)[, c("eplet", "n_alleles", "sensitivity",
+                                       "specificity")]
+```
+
+Class II works the same way:
+
+```{r deconvolute-class2}
+sab2 <- deepMatchR_example[["ClassII_example"]]
+deconvoluteEplets(sab2, cutoff = 2000, top = 5,
+                  verbose = FALSE)[, c("eplet", "exposition", "n_alleles",
+                                       "sensitivity", "specificity")]
+```
+
 # Clinical Interpretation
 
 ## Eplet Load and DSA Risk
@@ -205,6 +257,17 @@ While specific thresholds vary by center and organ type, general guidelines sugg
 | `direction` | `"HvG"` | `"HvG"`, `"GvH"` or `"symmetric"` |
 | `return` | `"total"` | `"total"`, `"per_locus"`, or `"pairwise"` |
 | `pairwise_locus` | `NULL` | Locus for pairwise matrix |
+
+## `deconvoluteEplets()`
+
+| Argument | Description |
+|---|---|
+| `sab` | A SAB result data.frame, or a path to one |
+| `cutoff` | MFI at or above which a bead is positive |
+| `evidence_level` | Registry evidence levels to keep |
+| `min_alleles` | Drop eplets on fewer than this many panel alleles |
+| `top` | Return at most this many eplets |
+| `correction` | Any `p.adjust()` method, or `"none"` |
 
 # Session Information
 

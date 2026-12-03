@@ -37,6 +37,10 @@ navbar:
         href: articles/eplet-analysis.html
       - text: Peptide Binding Prediction
         href: articles/peptide-binding.html
+      - text: Clinical Matching
+        href: articles/clinical-matching.html
+      - text: Population Genetics
+        href: articles/population-genetics.html
       - text: "---"
       - text: "Visualization"
       - text: Antibody Visualization
@@ -124,11 +128,37 @@ reference:
   - hlaDosage
   - positionVariability
 
+- title: Divergence
+  desc: How different are the two alleles a person carries
+  contents:
+  - hlaDivergence
+
+- title: Clinical Matching
+  desc: Grades, DPB1 permissiveness and the virtual crossmatch
+  contents:
+  - dpb1TCE
+  - virtualCrossmatch
+  - calculateCPRA
+
+- title: Population Genetics
+  desc: Frequencies, Hardy-Weinberg, haplotypes and linkage disequilibrium
+  contents:
+  - alleleFrequency
+  - hweTest
+  - hlaHaplotypes
+  - hlaLD
+
+- title: Association Testing
+  desc: Allele, residue and position-level association with an outcome
+  contents:
+  - hlaAssociation
+
 - title: Eplet Analysis
   desc: Functions for eplet-based immunogenicity analysis
   contents:
   - quantifyEpletMismatch
   - calculateEpletLoad
+  - deconvoluteEplets
 
 - title: Peptide Binding Prediction
   desc: Deep learning models for peptide-MHC binding prediction
@@ -145,19 +175,21 @@ reference:
   - updateWmdaData
   - clearWmdaCache
 
-- title: Antibody Visualization
-  desc: Visualize SAB and PRA assay results
+- title: Antibody Assays
+  desc: Visualize and quality-control SAB and PRA assay results
   contents:
   - plotAntibodies
   - plotEplets
   - epletAUC
   - calculateAUC
+  - sabQC
 
 - title: Data
   desc: Built-in datasets
   contents:
   - deepMatchR_example
   - deepMatchR_cregs
+  - deepMatchR_dpb1_tce
   - deepMatchR_eplets
   - deepMatchR_wmda_pgroups
   - deepMatchR_wmda_serology
@@ -183,6 +215,8 @@ articles:
   - sequence-analysis
   - eplet-analysis
   - peptide-binding
+  - clinical-matching
+  - population-genetics
 
 - title: Visualization
   desc: Creating publication-quality figures

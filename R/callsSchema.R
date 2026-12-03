@@ -238,7 +238,15 @@
     )
   })
   out <- data.table::rbindlist(pieces, use.names = TRUE)
-  data.table::setorderv(out, c("sample_id", "locus", "copy"))
+  # Order samples as they arrived, not as strings. Sorting sample_id
+  # alphabetically puts "sample10" before "sample2", so hlaSamples() -- and
+  # every matrix built on it -- would come back in an order that is not the
+  # input's. Anything taking a vector of per-sample values alongside the
+  # object, an outcome for hlaAssociation() among them, would then be
+  # silently misaligned.
+  out[, ".samp_ord" := match(get("sample_id"), sample_id)]
+  data.table::setorderv(out, c(".samp_ord", "locus", "copy"))
+  out[, ".samp_ord" := NULL]
   data.table::setcolorder(out, .CALLS_COLS)
   out[]
 }

@@ -1,0 +1,308 @@
+---
+title: "Clinical Matching"
+author:
+- name: Nick Borcherding
+  affiliation: Washington University in St. Louis, School of Medicine, St. Louis, MO, USA
+date: 'Compiled: `r format(Sys.Date(), "%B %d, %Y")`'
+output:
+  BiocStyle::html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+package: deepMatchR
+vignette: >
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteIndexEntry{Clinical Matching}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, echo=FALSE, results="hide", message=FALSE}
+knitr::opts_chunk$set(
+  error = FALSE,
+  message = FALSE,
+  warning = FALSE,
+  tidy = FALSE,
+  collapse = TRUE,
+  comment = "#>"
+)
+library(BiocStyle)
+```
+
+# Introduction
+
+This article covers the decisions a histocompatibility lab actually makes:
+how well a donor matches, whether a DPB1 mismatch is tolerable, and whether a
+recipient's antibodies rule a donor out.
+
+Nothing here needs network access. The DPB1 T-cell-epitope table and the
+example single-antigen bead results are bundled with the package.
+
+```{r load-package}
+library(deepMatchR)
+```
+
+# Match Grades
+
+`matchGrade()` reports the "X of N" grade donor selection runs on, with
+directional mismatch counts beside it. Those counts are directional because a
+homozygous recipient against a heterozygous donor is a one-way mismatch, and
+the two directions mean different things clinically.
+
+```{r match-grade}
+recipient <- hlaGeno(data.frame(
+  A_1 = "A*01:01", A_2 = "A*02:01",
+  B_1 = "B*08:01", B_2 = "B*44:02",
+  C_1 = "C*07:01", C_2 = "C*05:01",
+  DRB1_1 = "DRB1*03:01", DRB1_2 = "DRB1*04:01"
+))
+donor <- hlaGeno(data.frame(
+  A_1 = "A*01:01", A_2 = "A*02:01",
+  B_1 = "B*08:01", B_2 = "B*44:03",
+  C_1 = "C*07:01", C_2 = "C*05:01",
+  DRB1_1 = "DRB1*03:01", DRB1_2 = "DRB1*04:01"
+))
+pair <- pairHLA(recipient, donor, verbose = FALSE)
+
+matchGrade(pair, verbose = FALSE)
+```
+
+The per-locus view shows where the mismatch sits and which direction it runs
+in.
+
+```{r match-grade-locus}
+matchGrade(pair, return = "per_locus", verbose = FALSE)
+```
+
+`level = "antigen"` compares at the serologic antigen level instead, which is
+the grade a kidney allocation system uses. `B*44:02` against `B*44:03` is an
+allele mismatch but the same antigen, so the two grades differ.
+
+```{r match-grade-antigen}
+matchGrade(pair, verbose = FALSE)$grade
+matchGrade(pair, level = "antigen", verbose = FALSE)$grade
+```
+
+# DPB1 Permissiveness
+
+DPB1 is mismatched in most unrelated-donor transplants, so the useful question
+is not whether it matches but whether the mismatch is permissive. The
+T-cell-epitope algorithm sorts DPB1 alleles into immunogenicity groups --
+group 1 the most immunogenic, group 3 the least -- and compares groups rather
+than alleles.
+
+```{r tce-groups}
+dpb1TCE(c("DPB1*09:01", "DPB1*03:01", "DPB1*04:01", "DPB1*02:01"),
+        verbose = FALSE)
+```
+
+Each side of a pair reduces to its most immunogenic group, which is the lower
+of its two alleles' numbers.
+
+```{r tce-per-sample}
+dp <- hlaGeno(data.frame(
+  DPB1_1 = c("DPB1*04:01", "DPB1*03:01"),
+  DPB1_2 = c("DPB1*04:02", "DPB1*04:01")
+))
+dpb1TCE(dp, verbose = FALSE)
+```
+
+Then the classification. The donor here carries group 2 against a group 3
+recipient, so the recipient can respond to material the graft carries: a
+non-permissive mismatch in the host-versus-graft direction.
+
+```{r tce-pair}
+dp_pair <- pairHLA(dp, recipient = "sample1", donor = "sample2",
+                   verbose = FALSE)
+dpb1TCE(dp_pair, verbose = FALSE)
+```
+
+Reversing the roles reverses the direction, and a mismatch within one group is
+permissive:
+
+```{r tce-permissive}
+within_group <- hlaGeno(data.frame(
+  DPB1_1 = c("DPB1*04:01", "DPB1*02:01"),
+  DPB1_2 = c("DPB1*04:02", "DPB1*05:01")
+))
+dpb1TCE(pairHLA(within_group, recipient = "sample1", donor = "sample2",
+                verbose = FALSE),
+        verbose = FALSE)
+```
+
+Two things to know about the scope. The group assignments come from
+IPD-IMGT/HLA's own reference file and are never inferred, so an allele newer
+than the bundled table returns `NA` rather than a guess. And what is
+implemented is version 2.0 of the algorithm: versions 2.1 and 3.0 keep the
+same groups but refine directionality in ways that are not publicly specified
+in reproducible form. The group 3 core / non-core annotation from version 3.0
+is returned as data so you can apply it yourself.
+
+# Virtual Crossmatch
+
+`virtualCrossmatch()` takes a recipient's single-antigen bead result and a
+donor's typing and reports, allele by allele, whether the recipient carries
+antibody against it.
+
+```{r vxm}
+data(deepMatchR_example)
+sab <- deepMatchR_example[["ClassI_example"]]
+
+candidate <- hlaGeno(data.frame(
+  A_1 = "A*01:01", A_2 = "A*24:02",
+  B_1 = "B*08:01", B_2 = "B*57:01"
+))
+virtualCrossmatch(sab, candidate, cutoff = 2000, verbose = FALSE)
+```
+
+There are three statuses, not two, and the third is the point of the function.
+
+* `"unacceptable"` -- a bead carrying this allele is at or above the cutoff.
+* `"acceptable"` -- the allele is on the panel and every bead below the cutoff.
+* `"not on panel"` -- no bead carries it, so nothing was measured.
+
+A panel carries about a hundred alleles and a donor can easily be typed for
+one that is not among them. Calling that acceptable would turn an untested
+allele into a negative result, so a donor with no unacceptable alleles but
+some untested ones is predicted `"indeterminate"`:
+
+```{r vxm-donor}
+virtualCrossmatch(sab, candidate, level = "donor", verbose = FALSE)
+
+# A donor typed at a locus this class I panel does not cover.
+with_dr <- hlaGeno(data.frame(
+  A_1 = "A*01:01", A_2 = "A*03:01",
+  DRB1_1 = "DRB1*03:01", DRB1_2 = "DRB1*04:01"
+))
+virtualCrossmatch(sab, with_dr, level = "donor", verbose = FALSE)
+```
+
+Screening a list of candidates is the same call on a multi-sample object:
+
+```{r vxm-screen}
+candidates <- hlaGeno(data.frame(
+  A_1 = c("A*01:01", "A*24:02", "A*03:01"),
+  A_2 = c("A*03:01", "A*01:01", "A*03:01")
+))
+virtualCrossmatch(sab, candidates, level = "donor", verbose = FALSE)
+```
+
+# cPRA
+
+`calculateCPRA()` turns a list of unacceptable antigens into the proportion of
+donors a recipient would be incompatible with. It needs a reference frequency
+table, and `alleleFrequency()` output is exactly the right shape -- which
+means you can compute a cPRA against your own donor pool rather than a
+national reference population.
+
+```{r cpra}
+freq <- data.frame(
+  locus = c("A", "A", "A", "B", "B"),
+  allele = c("A*01:01", "A*02:01", "A*03:01", "B*07:02", "B*08:01"),
+  frequency = c(0.2, 0.3, 0.5, 0.6, 0.4)
+)
+
+cpra <- calculateCPRA(c("A*01:01", "B*08:01"), freq, verbose = FALSE)
+cpra
+attr(cpra, "by_locus")
+```
+
+A `virtualCrossmatch()` result can go straight in:
+
+```{r cpra-from-vxm}
+xm <- virtualCrossmatch(sab, candidate, verbose = FALSE)
+pool <- alleleFrequency(
+  hlaGeno(data.frame(
+    A_1 = c("A*01:01", "A*24:02", "A*03:01", "A*02:01"),
+    A_2 = c("A*02:01", "A*02:01", "A*24:02", "A*02:01")
+  )),
+  verbose = FALSE
+)
+calculateCPRA(xm, pool, loci = "A", verbose = FALSE)
+```
+
+Two caveats are worth stating plainly. The formula multiplies across loci,
+which assumes they are independent -- and HLA loci are not, so the OPTN
+calculator's haplotype-frequency method will give a different, usually higher,
+number. And an unacceptable antigen missing from the frequency table
+contributes nothing, so the result is a lower bound; those antigens are
+reported rather than dropped.
+
+# Assay Quality Control
+
+`sabQC()` flags the beads you should not be reading a cutoff off of.
+
+```{r sabqc}
+qc <- sabQC(sab, cutoff = 2000, verbose = FALSE)
+attr(qc, "summary")
+head(qc[qc$saturated, c("bead", "specificity", "mfi", "count")])
+```
+
+Prozone -- complement interference suppressing a high-titre antibody -- cannot
+be detected from a single run, because the suppressed bead just looks
+negative. It is found by comparing the untreated run with an EDTA-treated or
+diluted repeat of the same serum: a bead whose MFI *rises* on treatment was
+suppressed. Without that second run the flag is `NA` rather than a guess.
+
+```{r sabqc-prozone}
+# A synthetic treated run where one bead was suppressed.
+treated <- sab
+treated$NormalValue[treated$Specificity == "A*01:01,-,-,-,-,-"] <- 9000
+
+qc2 <- sabQC(sab, treated = treated, cutoff = 2000, verbose = FALSE)
+qc2[which(qc2$prozone), c("bead", "specificity", "mfi", "mfi_treated")]
+```
+
+# Function Reference
+
+## matchGrade()
+
+| Argument | Description |
+|---|---|
+| `x` | An `hla_pairs` or `hla_genotype` object |
+| `panel` | `"6"`, `"8"`, `"10"`, `"12"` or a locus vector |
+| `level` | `"allele"` (default) or `"antigen"` |
+| `denominator` | `"observed"` (default) or `"panel"` |
+| `return` | `"summary"` (default) or `"per_locus"` |
+
+## dpb1TCE()
+
+| Argument | Description |
+|---|---|
+| `x` | Allele names, an `hla_genotype`, or an `hla_pairs` |
+| `at_resolution` | Field count to truncate to before comparing |
+| `verbose` | Report alleles with no assignment |
+
+## virtualCrossmatch()
+
+| Argument | Description |
+|---|---|
+| `sab` | The recipient's SAB result, or a path to one |
+| `donor` | An `hla_genotype` or a vector of allele names |
+| `cutoff` | MFI at or above which a bead is positive |
+| `level` | `"allele"` (default) or `"donor"` |
+| `loci` | Restrict to these loci |
+
+## calculateCPRA()
+
+| Argument | Description |
+|---|---|
+| `unacceptable` | Allele names, or a `virtualCrossmatch()` result |
+| `frequencies` | `locus` / `allele` / `frequency` data.frame |
+| `loci` | Restrict the calculation to these loci |
+| `at_resolution` | Field count to truncate to before matching |
+
+## sabQC()
+
+| Argument | Description |
+|---|---|
+| `sab` | A SAB result, or a path to one |
+| `treated` | An EDTA-treated or diluted repeat, enabling prozone |
+| `min_count` | Minimum bead events for a reliable MFI |
+| `saturation` | MFI at the top of the assay's range |
+| `prozone_ratio` | Fold rise on treatment that flags prozone |
+
+# Session Info
+
+```{r sessioninfo}
+sessionInfo()
+```

@@ -374,6 +374,24 @@ se <- SummarizedExperiment::SummarizedExperiment(
 se
 ```
 
+## Divergence Within One Person
+
+Everything above compares two people. The same residues answer a different
+question about one person: how far apart are the two alleles they carry?
+That is HLA evolutionary divergence, and `hlaDivergence()` computes it as the
+Grantham distance between the two alleles averaged over the antigen-binding
+domain.
+
+```{r divergence-pointer}
+hlaDivergence(c("B*07:02", "B*44:02"), verbose = FALSE)   # distant pair
+hlaDivergence(c("B*07:02", "B*07:05"), verbose = FALSE)   # near-identical
+hlaDivergence(c("B*07:02", "B*07:02"), verbose = FALSE)   # homozygous floor
+```
+
+See the *Population Genetics & Association Testing* article for the cohort
+form, the class-wide summary, and why an incompletely typed locus comes back
+`NA` rather than zero.
+
 # Function Reference
 
 ## `alleleResidues()`

@@ -28,8 +28,14 @@ knitr::opts_chunk$set(
 )
 library(BiocStyle)
 
-# Check if running on Windows (for skipping Python-dependent sections)
+# Whether the optional MHCnuggets backend can run here. It needs a managed
+# Python environment, so basilisk and reticulate -- which are Suggests, not
+# hard dependencies -- have to be installed, and it does not run on Windows
+# because of TensorFlow/HDF5 path length limits.
 is_windows <- .Platform$OS.type == "windows"
+has_mhcnuggets <- !is_windows &&
+  requireNamespace("basilisk", quietly = TRUE) &&
+  requireNamespace("reticulate", quietly = TRUE)
 ```
 
 # Introduction
@@ -402,22 +408,34 @@ calculateEpletLoad(rgeno,
 
 The `predictMHCnuggets()` function provides an R interface to the MHCnuggets deep learning model for peptide-MHC binding prediction.
 
-> **Note:** This section requires Python dependencies and is skipped on Windows due to path length limitations with the TensorFlow/MHCnuggets installation.
+> **Note:** This section needs the optional `basilisk` and `reticulate`
+> packages and a managed Python environment, so it is skipped where those are
+> not installed. It does not run on Windows at all, because of TensorFlow/HDF5
+> path length limits. The `pwm` and `netmhcpan` backends of
+> `calculatePeptideBindingLoad()` need no Python.
 
-```{r mhcnuggets, eval=!is_windows}
+```{r mhcnuggets, eval=has_mhcnuggets}
 # Define peptides and allele
 peptides <- c("SIINFEKL", "LLFGYPVYV")
 allele <- "A*02:01"
 
-# Predict binding affinity (IC50)
-binding_results <- predictMHCnuggets(
-  peptides = peptides,
-  allele = allele,
-  mhc_class = "I",
-  rank_output = TRUE
+# Predict binding affinity (IC50). The environment is built on first use, so
+# this is wrapped: a machine that cannot provision it should not fail the
+# whole article.
+binding_results <- tryCatch(
+  predictMHCnuggets(
+    peptides = peptides,
+    allele = allele,
+    mhc_class = "I",
+    rank_output = TRUE
+  ),
+  error = function(e) {
+    message("MHCnuggets unavailable: ", conditionMessage(e))
+    NULL
+  }
 )
 
-print(binding_results)
+if (!is.null(binding_results)) print(binding_results)
 ```
 
 ## Calculating Peptide Binding Load

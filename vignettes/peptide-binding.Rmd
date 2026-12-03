@@ -27,8 +27,14 @@ knitr::opts_chunk$set(
 )
 library(BiocStyle)
 
-# Check if running on Windows (for skipping Python-dependent sections)
+# Whether the optional MHCnuggets backend can run here. It needs a managed
+# Python environment, so basilisk and reticulate -- which are Suggests, not
+# hard dependencies -- have to be installed, and it does not run on Windows
+# because of TensorFlow/HDF5 path length limits.
 is_windows <- .Platform$OS.type == "windows"
+has_mhcnuggets <- !is_windows &&
+  requireNamespace("basilisk", quietly = TRUE) &&
+  requireNamespace("reticulate", quietly = TRUE)
 ```
 
 # Introduction
@@ -75,23 +81,34 @@ Binding affinity is typically measured as IC50 (half-maximal inhibitory concentr
 
 `predictMHCnuggets()` provides an R interface to MHCnuggets, a deep learning model for peptide-MHC binding prediction.
 
-> **Note:** MHCnuggets requires Python dependencies via basilisk. This functionality is not available on Windows due to path length limitations.
+> **Note:** MHCnuggets needs a managed Python environment via the optional
+> `basilisk` and `reticulate` packages, so this section is skipped where those
+> are not installed, and it is unavailable on Windows because of path length
+> limitations. The `pwm` backend shown below needs no Python.
 
 ## Basic Usage
 
-```{r mhcnuggets, eval=!is_windows}
+```{r mhcnuggets, eval=has_mhcnuggets}
 # Define peptides and allele
 peptides <- c("SIINFEKL", "LLFGYPVYV", "GILGFVFTL")
 allele <- "A*02:01"
 
-# Predict binding affinity
-binding_results <- predictMHCnuggets(
-  peptides = peptides,
-  allele = allele,
-  mhc_class = "I"
+# Predict binding affinity. The environment is built on first use, so this is
+# wrapped: a machine that cannot provision it should not fail the whole
+# article.
+binding_results <- tryCatch(
+  predictMHCnuggets(
+    peptides = peptides,
+    allele = allele,
+    mhc_class = "I"
+  ),
+  error = function(e) {
+    message("MHCnuggets unavailable: ", conditionMessage(e))
+    NULL
+  }
 )
 
-print(binding_results)
+if (!is.null(binding_results)) print(binding_results)
 ```
 
 ## Interpretation
